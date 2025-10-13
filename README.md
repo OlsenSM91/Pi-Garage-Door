@@ -7,7 +7,7 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
 ### Web Interface
-<img width="1008" height="1893" alt="Screenshot_20251012-171100" src="https://github.com/user-attachments/assets/d57112c3-6209-48a1-8215-e86b80d0f397" />
+<img width="1008" height="1893" alt="Screenshot_20251012-171100" src="https://github.com/user-attachments/assets/3df3e2f1-9698-491d-9681-62d9ee8b3d3a" />
 
 ---
 
@@ -66,13 +66,14 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 ### Hardware Photos
 
 #### Raspberry Pi 3B GPIO
-![Raspberry Pi GPIO](https://github.com/user-attachments/assets/107e742a-1dbc-4f3c-867a-7b0221bf64e2)
+![PXL_20251012_212426069](https://github.com/user-attachments/assets/2d739350-f9a2-417d-abcc-65aee0f96d77)
 
 #### Relay Module Connection
-![Raspberry Pi to Relay](https://github.com/user-attachments/assets/5a891e68-31e6-45d1-9f2b-f2a89aa163c5)
+![PXL_20251012_212526223](https://github.com/user-attachments/assets/e53d71eb-f204-48a7-a60c-bac221d4313d)
+![PXL_20251012_212452964 MP](https://github.com/user-attachments/assets/19971643-4551-4701-b2e5-6d50502007c6)
 
 #### Magnetic Door Sensor
-![Magnetic Switch](https://github.com/user-attachments/assets/ac9f2f03-4f29-413d-8947-4549086ffc75)
+![PXL_20251013_003950805](https://github.com/user-attachments/assets/f850b619-61e0-476e-85c3-d4a29c810820)
 
 ### Optional Components
 - 🔌 **Screw terminals** - For easy wire connections
@@ -85,7 +86,7 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 
 ### GPIO Pinout (BCM Mode)
 
-![GPIO Pinout Diagram](https://github.com/user-attachments/assets/53726df5-c269-41d4-a0fc-1eb06af6135b)
+<img width="2064" height="1185" alt="GPIO-Pinout-Diagram-2" src="https://github.com/user-attachments/assets/01b9dffb-c72b-462c-8a46-fbc4d02456f2" />
 
 ```
 ┌─────────────────────────────────┐
