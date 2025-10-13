@@ -605,7 +605,7 @@ tunnel: <YOUR_TUNNEL_ID>
 credentials-file: /path/to/.cloudflared/<TUNNEL_ID>.json
 
 ingress:
-  - hostname: garage.selfhosted.zip
+  - hostname: urlurl.here
     service: http://10.0.0.234:3070
     originRequest:
       noTLSVerify: true
@@ -616,7 +616,7 @@ ingress:
 
 ```bash
 # Add DNS CNAME record
-cloudflared tunnel route dns <TUNNEL_ID> garage.selfhosted.zip
+cloudflared tunnel route dns <TUNNEL_ID> yoururl.here
 ```
 
 #### 6. Run Tunnel
@@ -633,7 +633,7 @@ sudo systemctl enable cloudflared
 
 ### Verify Setup
 
-1. Visit `https://garage.selfhosted.zip/login`
+1. Visit `https://yoururl.here/login`
 2. Trigger door from remote location
 3. Check Discord alert shows your real public IPv4 address (not tunnel server IP)
 
@@ -666,7 +666,7 @@ Add CloudFlare Access for additional authentication layer:
 CloudFlare Dashboard → Zero Trust → Access → Applications
 → Add an application
 → Self-hosted
-→ Application URL: garage.selfhosted.zip
+→ Application URL: yoururl.here
 → Add policy: Email ends with @yourdomain.com
 ```
 
@@ -1024,10 +1024,10 @@ cloudflared update
 #### DNS Not Resolving
 ```bash
 # Test DNS
-nslookup garage.selfhosted.zip
+nslookup yoururl.here
 
 # Recreate DNS record
-cloudflared tunnel route dns <TUNNEL_ID> garage.selfhosted.zip
+cloudflared tunnel route dns <TUNNEL_ID> yoururl.here
 ```
 
 ---
