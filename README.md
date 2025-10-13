@@ -1,0 +1,1534 @@
+# Garage Door Opener Web Application
+
+A secure, feature-rich web-based garage door controller running on Raspberry Pi 3B with real-time monitoring, Discord notifications, and CloudFlare Tunnel support.
+
+![Python](https://img.shields.io/badge/python-3.11-blue.svg)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.119.0-green.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+
+### Web Interface
+<img width="1008" height="1893" alt="Screenshot_20251012-171100" src="https://github.com/user-attachments/assets/d57112c3-6209-48a1-8215-e86b80d0f397" />
+
+---
+
+## 📋 Table of Contents
+
+- [Features](#-features)
+- [Hardware Requirements](#-hardware-requirements)
+- [Pin Connections](#-pin-connections)
+- [Software Installation](#-software-installation)
+- [Configuration](#-configuration)
+- [Deployment](#-deployment)
+- [Security Features](#-security-features)
+- [Door Monitoring](#-door-monitoring)
+- [CloudFlare Tunnel Setup](#-cloudflare-tunnel-setup)
+- [Usage](#-usage)
+- [API Endpoints](#-api-endpoints)
+- [Troubleshooting](#-troubleshooting)
+- [Maintenance](#-maintenance)
+
+---
+
+## 🚀 Features
+
+### Core Functionality
+- ✅ **Web-based Control** - Open/close garage door from any device
+- 📊 **Real-time Status** - Live door open/closed indicator with auto-refresh
+- 🔔 **Smart Monitoring** - Alerts if door left open for 15+ minutes
+- 🔒 **Enterprise Security** - Brute-force protection, CSRF tokens, session management
+- 🌐 **CloudFlare Tunnel** - Secure remote access via HTTPS
+- 📱 **Discord Integration** - Real-time security and status notifications
+- 🎨 **Modern UI** - Responsive design with animated status indicators
+- 🔄 **Auto-start** - Systemd service starts on boot
+
+### Security Features
+- 🛡️ **Rate Limiting** - 5 login attempts/min, 10 door activations/min
+- 🚫 **Account Lockout** - 5 failed attempts = 15-minute IP ban
+- 🔐 **Session Security** - 30-minute timeout, CSRF protection
+- 📝 **Audit Logging** - All actions logged to Discord
+- 🌍 **Real IP Detection** - CloudFlare header support (IPv4 preferred)
+- 🔑 **Environment Variables** - Secure credential storage
+
+---
+
+## 🛠️ Hardware Requirements
+
+### Components
+| Component | Specification | Amazon Link | Notes |
+|-----------|--------------|-------------|-------|
+| **Raspberry Pi** | 3B v1.2 or newer | [Buy on Amazon](https://a.co/d/5volc3C) | Tested on 3B, compatible with 4/5 |
+| **Relay Module** | 5V Single Channel | [Buy on Amazon](https://a.co/d/3oeR67d) | For triggering garage door |
+| **Magnetic Sensor** | N.O. Reed Switch | [Buy on Amazon](https://a.co/d/gcJET4m) | Detects open/closed state |
+| **Power Supply** | 5V 2.5A+ | - | Official Pi adapter recommended |
+| **MicroSD Card** | 16GB+ Class 10 | - | For Raspberry Pi OS |
+| **Network** | WiFi or Ethernet | - | Internet required for CloudFlare |
+
+### Hardware Photos
+
+#### Raspberry Pi 3B GPIO
+![Raspberry Pi GPIO](https://github.com/user-attachments/assets/107e742a-1dbc-4f3c-867a-7b0221bf64e2)
+
+#### Relay Module Connection
+![Raspberry Pi to Relay](https://github.com/user-attachments/assets/5a891e68-31e6-45d1-9f2b-f2a89aa163c5)
+
+#### Magnetic Door Sensor
+![Magnetic Switch](https://github.com/user-attachments/assets/ac9f2f03-4f29-413d-8947-4549086ffc75)
+
+### Optional Components
+- 🔌 **Screw terminals** - For easy wire connections
+- 🧰 **Enclosure** - Protect Pi from dust/moisture
+- 💡 **Status LED** - Visual door status indicator
+
+---
+
+## 📌 Pin Connections
+
+### GPIO Pinout (BCM Mode)
+
+![GPIO Pinout Diagram](https://github.com/user-attachments/assets/53726df5-c269-41d4-a0fc-1eb06af6135b)
+
+```
+┌─────────────────────────────────┐
+│   Raspberry Pi 3B GPIO Pinout   │
+└─────────────────────────────────┘
+
+    3V3  (1) (2)  5V  ← Relay VCC
+  GPIO2  (3) (4)  5V
+  GPIO3  (5) (6)  GND ← Relay GND
+  GPIO4  (7) (8)  GPIO14
+    GND  (9) (10) GPIO15
+GPIO17  (11) (12) GPIO18  ← RELAY SIGNAL
+GPIO27  (13) (14) GND  ← Sensor GND  ← SENSOR SIGNAL
+GPIO22  (15) (16) GPIO23
+    3V3 (17) (18) GPIO24
+GPIO10  (19) (20) GND
+  GPIO9 (21) (22) GPIO25
+GPIO11  (23) (24) GPIO8
+    GND (25) (26) GPIO7
+  ...
+
+Legend:
+  GPIO17 (Pin 11) → Relay Signal
+  GPIO27 (Pin 13) → Door Sensor Signal
+  Pin 2/4 → Relay 5V Power
+  Pin 6/9/14 → Ground connections
+```
+
+### Wiring Diagram
+
+#### Relay Connection
+```
+Raspberry Pi          Relay Module        Garage Door Opener
+─────────────        ──────────────      ───────────────────
+Pin 2 (5V)    ──→    VCC
+Pin 6 (GND)   ──→    GND
+Pin 11 (GPIO17) ──→  IN/Signal
+                     COM (Common) ──→    Wall Button Terminal 1
+                     NO (Normally Open)→  Wall Button Terminal 2
+```
+
+#### Door Sensor Connection (Magnetic Switch)
+```
+Raspberry Pi          Magnetic Switch     Door/Frame
+─────────────        ────────────────    ──────────
+Pin 13 (GPIO27) ──→  Switch Terminal 1   [Reed Switch on Door Track]
+Pin 14 (GND)    ──→  Switch Terminal 2   [Magnet on Door]
+
+Sensor Configuration: N.O. (Normally Open)
+  Door CLOSED → Switch closed (magnet near) → GPIO 27 = LOW (0)
+  Door OPEN   → Switch open (magnet far) → GPIO 27 = HIGH (1)
+
+Installation:
+  - Mount reed switch on door track/frame
+  - Mount magnet on moving door
+  - Maintain ≤3" (76mm) gap when door is closed
+```
+
+### Pin Configuration in Code
+
+Edit `main.py` lines 54-55 to change pins:
+```python
+RELAY_PIN = 17   # GPIO pin for relay control
+SENSOR_PIN = 27  # GPIO pin for door sensor
+```
+
+### Safety Notes
+⚠️ **DO NOT connect relay directly to garage motor power!**
+⚠️ **Only connect to the wall button terminals (low voltage)**
+⚠️ **Test with multimeter before connecting**
+⚠️ **Ensure proper polarity for powered sensors**
+
+---
+
+## 💻 Software Installation
+
+### 1. Prepare Raspberry Pi
+
+#### Install Raspberry Pi OS
+```bash
+# Download Raspberry Pi Imager
+# https://www.raspberrypi.com/software/
+
+# Flash Raspberry Pi OS Lite (64-bit) to SD card
+# Enable SSH in imager settings
+# Set hostname: garage
+# Set username: raspi
+# Set password: [your password]
+```
+
+#### Initial Setup
+```bash
+# SSH into Pi
+ssh raspi@10.0.0.234
+
+# Update system
+sudo apt update && sudo apt upgrade -y
+
+# Install required system packages
+sudo apt install -y python3-pip python3-venv git
+
+# Configure GPIO permissions
+sudo usermod -a -G gpio raspi
+sudo reboot
+```
+
+### 2. Clone/Transfer Project
+
+#### Option A: From Git Repository
+```bash
+cd ~
+git clone https://github.com/OlsenSM91/Pi-Garage-Door.git garage
+cd garage
+```
+
+#### Option B: Transfer via SCP (from your PC)
+```bash
+# From Windows/Mac/Linux
+scp -r "Garage Door Opener Web App/*" raspi@10.0.0.234:~/garage/
+```
+
+### 3. Install Python Dependencies
+
+```bash
+cd ~/garage
+
+# Create virtual environment
+python3 -m venv venv
+
+# Activate virtual environment
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+```
+
+### 4. Configure Environment Variables
+
+```bash
+# Create .env file
+nano ~/garage/.env
+```
+
+Add the following (replace with your values):
+```bash
+# Web Application Security
+SECRET_KEY="your_secret_key_here"
+USERNAME="your_user_here"
+PASSWORD="your_password_here"
+
+# Discord Webhook Configuration
+DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
+```
+
+**Generate Strong Credentials:**
+```bash
+# Generate new SECRET_KEY
+python3 -c "import secrets; print(secrets.token_hex(32))"
+
+# Generate strong password
+openssl rand -base64 32
+```
+
+---
+
+## 🔧 Configuration
+
+### Application Settings
+
+Edit `main.py` to customize:
+
+```python
+# Port (line 642)
+uvicorn.run(app, host="0.0.0.0", port=3070)
+
+# GPIO Pins (lines 54-55)
+RELAY_PIN = 17    # Change if using different GPIO
+SENSOR_PIN = 27   # Change if using different GPIO
+
+# Security Settings (lines 48-49)
+LOCKOUT_THRESHOLD = 5              # Failed login attempts before lockout
+LOCKOUT_DURATION = timedelta(minutes=15)  # Lockout duration
+
+# Session Timeout (line 41)
+max_age=1800  # 30 minutes in seconds
+
+# Relay Pulse Duration (line 226)
+await asyncio.sleep(0.5)  # 500ms pulse for garage door
+
+# Door Monitoring (lines 54-55)
+ALERT_THRESHOLD = timedelta(minutes=15)       # First alert after 15 min
+REPEAT_ALERT_INTERVAL = timedelta(minutes=30) # Repeat every 30 min
+```
+
+### Discord Webhook Setup
+
+1. Open Discord → Server Settings → Integrations → Webhooks
+2. Click "New Webhook"
+3. Name: "Garage Door Alerts"
+4. Select channel for notifications
+5. Copy webhook URL
+6. Add to `.env` file as `DISCORD_WEBHOOK_URL`
+
+---
+
+## 🚀 Deployment
+
+### 1. Create Systemd Service
+
+```bash
+# Create service file
+sudo nano /etc/systemd/system/garage-door.service
+```
+
+Add the following:
+```ini
+[Unit]
+Description=Garage Door Controller Web Application
+After=network.target
+
+[Service]
+Type=simple
+User=raspi
+WorkingDirectory=/home/raspi/garage
+Environment="PATH=/home/raspi/garage/venv/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/home/raspi/garage/venv/bin/python3 /home/raspi/garage/main.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+### 2. Enable and Start Service
+
+```bash
+# Reload systemd
+sudo systemctl daemon-reload
+
+# Enable service (start on boot)
+sudo systemctl enable garage-door.service
+
+# Start service now
+sudo systemctl start garage-door.service
+
+# Check status
+sudo systemctl status garage-door.service
+```
+
+### 3. Verify Installation
+
+```bash
+# Check web interface is running
+curl http://localhost:3070/login
+
+# Check logs
+sudo journalctl -u garage-door.service -f
+
+# Test door sensor reading
+python3 -c "import RPi.GPIO as GPIO; GPIO.setmode(GPIO.BCM); GPIO.setup(27, GPIO.IN, pull_up_down=GPIO.PUD_UP); print('Door:', 'OPEN' if GPIO.input(27) else 'CLOSED'); GPIO.cleanup()"
+```
+
+### 4. Service Management Commands
+
+```bash
+# Start service
+sudo systemctl start garage-door.service
+
+# Stop service
+sudo systemctl stop garage-door.service
+
+# Restart service
+sudo systemctl restart garage-door.service
+
+# View logs (live)
+sudo journalctl -u garage-door.service -f
+
+# View logs (recent)
+sudo journalctl -u garage-door.service -n 50
+
+# Disable auto-start
+sudo systemctl disable garage-door.service
+```
+
+---
+
+## 🔒 Security Features
+
+### Brute-Force Protection
+
+#### Rate Limiting
+- **Login**: 5 attempts per minute per IP
+- **Door Trigger**: 10 activations per minute per IP
+- Uses SlowAPI library with in-memory storage
+
+#### Account Lockout
+```
+Attempt 1-3: Login fails, no alert
+Attempt 4:   Discord alert: "⚠️ Multiple Failed Login Attempts"
+Attempt 5:   15-minute lockout + Discord alert: "⛔ IP Locked Out"
+```
+
+#### Lockout Behavior
+- Per-IP tracking (not global)
+- Automatic expiry after 15 minutes
+- Cleared on successful login
+- Works with CloudFlare real IP detection
+
+### Session Security
+
+#### Session Management
+- **Storage**: Server-side encrypted cookies
+- **Timeout**: 30 minutes of inactivity
+- **SameSite**: Strict (CSRF protection)
+- **HTTPS Only**: Enable when using HTTPS/CloudFlare
+
+#### CSRF Protection
+- Unique token per session
+- Validated on all POST requests
+- Auto-regenerated on login
+- Discord alert on CSRF attack detection
+
+### Real IP Detection
+
+#### CloudFlare Support
+Automatically detects real client IP from:
+1. `CF-Connecting-IP` (CloudFlare header)
+2. `X-Forwarded-For` (proxy fallback)
+3. `X-Real-IP` (alternative proxy header)
+4. Direct connection IP (local network)
+
+#### IPv4 Preference
+- Prefers IPv4 over IPv6 for cleaner logs
+- Extracts IPv4 from mixed header values
+- Handles IPv4-mapped IPv6 addresses
+
+### Discord Alerts
+
+#### Alert Types (Critical Only)
+```
+🚗 Door Activated       - Every garage door trigger (includes door state)
+⚠️ Failed Login (4+)    - Multiple failed attempts warning
+⛔ IP Lockout           - Account locked for 15 minutes
+🚫 CSRF Attack          - Security token validation failed
+❌ Relay Failure        - GPIO/hardware error
+⚠️ Door Left Open (15m) - Initial open door warning
+🚨 Door Still Open (30m)- Repeat open door warnings
+✅ Door Closed          - Confirmation after prolonged open
+```
+
+#### Reduced Noise
+**Removed alerts** (reduced spam):
+- ~~Successful logins~~ (normal usage)
+- ~~Logouts~~ (not security events)
+- ~~1-3 failed attempts~~ (common typos)
+
+### API Security
+
+#### Disabled in Production
+- API documentation disabled (`docs_url=None`)
+- OpenAPI schema disabled (`openapi_url=None`)
+- ReDoc disabled (`redoc_url=None`)
+
+#### Authentication Required
+All endpoints (except `/login`) require valid session:
+- `/` - Main control page
+- `/trigger` - Garage door activation
+- `/status` - Door status check
+- `/logout` - Session termination
+
+---
+
+## 🔔 Door Monitoring
+
+### Automatic Monitoring System
+
+#### How It Works
+- **Background Task**: Checks door every 60 seconds
+- **State Tracking**: Monitors continuous open duration
+- **Smart Alerts**: Only alerts after thresholds met
+- **Auto-Recovery**: Resets when door closes
+
+### Alert Schedule
+
+```
+Time          Status                Action
+────────────  ────────────────────  ──────────────────────────
+0:00          Door opens            Start tracking (no alert)
+1:00          Door open 1 min       Continue monitoring
+14:00         Door open 14 min      Continue monitoring
+15:00         Door open 15 min      ⚠️ FIRST ALERT
+45:00         Door open 45 min      🚨 REPEAT ALERT
+75:00         Door open 75 min      🚨 REPEAT ALERT
+...           Every 30 minutes      🚨 REPEAT ALERT
+XX:XX         Door closes           ✅ CLOSED NOTIFICATION
+```
+
+### Discord Alert Examples
+
+#### Initial Alert (15 minutes)
+```
+⚠️ **Garage Door Left Open**
+Duration: `15 minutes`
+Opened at: `14:23:45`
+Please check if this is intentional!
+```
+
+#### Repeat Alert (every 30 minutes)
+```
+🚨 **Garage Door STILL Open**
+Duration: `45 minutes`
+Opened at: `14:23:45`
+⚠️ Door has been open for over 45 minutes!
+```
+
+#### Closed Notification
+```
+✅ **Garage Door Closed**
+Was open for: `52 minutes`
+Closed at: `15:15:30`
+```
+
+### Configuration
+
+Edit timing in `main.py` lines 54-55:
+
+```python
+# Alert after door open for X minutes
+ALERT_THRESHOLD = timedelta(minutes=15)
+
+# Repeat alert every X minutes after first alert
+REPEAT_ALERT_INTERVAL = timedelta(minutes=30)
+```
+
+**Common Configurations:**
+```python
+# More urgent
+ALERT_THRESHOLD = timedelta(minutes=5)
+REPEAT_ALERT_INTERVAL = timedelta(minutes=15)
+
+# Less frequent
+ALERT_THRESHOLD = timedelta(minutes=30)
+REPEAT_ALERT_INTERVAL = timedelta(hours=1)
+
+# Testing (2 minutes)
+ALERT_THRESHOLD = timedelta(minutes=2)
+REPEAT_ALERT_INTERVAL = timedelta(minutes=5)
+```
+
+### Monitoring Logs
+
+```bash
+# View monitoring status
+sudo journalctl -u garage-door.service | grep "Door monitoring"
+
+# Expected output
+Door monitoring background task started
+Door monitoring started at 2025-10-12 16:59:42
+Sent initial alert: door open for 15 minutes
+Sent repeat alert: door open for 45 minutes
+Door closed after 52 minutes
+```
+
+---
+
+## 🌐 CloudFlare Tunnel Setup
+
+### Why CloudFlare Tunnel?
+
+- ✅ **No Port Forwarding** - Works behind NAT/firewall
+- ✅ **Free HTTPS** - Automatic SSL certificates
+- ✅ **DDoS Protection** - CloudFlare's network protection
+- ✅ **Zero Trust** - Can add CloudFlare Access authentication
+- ✅ **Custom Domain** - Use your own domain/subdomain
+
+### Installation
+
+#### 1. Install CloudFlared on Tunnel Server
+
+```bash
+# On your tunnel PC (Windows/Mac/Linux)
+# Download from: https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/installation/
+
+# Windows (PowerShell)
+winget install --id Cloudflare.cloudflared
+
+# macOS
+brew install cloudflare/cloudflare/cloudflared
+
+# Linux
+wget https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+sudo dpkg -i cloudflared-linux-amd64.deb
+```
+
+#### 2. Authenticate CloudFlare
+
+```bash
+cloudflared tunnel login
+# Opens browser to authenticate with CloudFlare account
+```
+
+#### 3. Create Tunnel
+
+```bash
+# Create tunnel
+cloudflared tunnel create garage-door
+
+# Note the Tunnel ID from output
+```
+
+#### 4. Configure Tunnel
+
+Create `config.yml`:
+```yaml
+tunnel: <YOUR_TUNNEL_ID>
+credentials-file: /path/to/.cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: garage.selfhosted.zip
+    service: http://10.0.0.234:3070
+    originRequest:
+      noTLSVerify: true
+  - service: http_status:404
+```
+
+#### 5. Create DNS Record
+
+```bash
+# Add DNS CNAME record
+cloudflared tunnel route dns <TUNNEL_ID> garage.selfhosted.zip
+```
+
+#### 6. Run Tunnel
+
+```bash
+# Test run
+cloudflared tunnel run garage-door
+
+# Install as service (Linux)
+sudo cloudflared service install
+sudo systemctl start cloudflared
+sudo systemctl enable cloudflared
+```
+
+### Verify Setup
+
+1. Visit `https://garage.selfhosted.zip/login`
+2. Trigger door from remote location
+3. Check Discord alert shows your real public IPv4 address (not tunnel server IP)
+
+### CloudFlare Settings
+
+#### Security Options
+
+**Enable WAF** (Web Application Firewall):
+- CloudFlare Dashboard → Security → WAF → Managed Rules → Enable
+
+**Rate Limiting**:
+- CloudFlare Dashboard → Security → Rate Limiting Rules
+- Create rule: Block after 20 requests per minute
+
+**IP Access Rules**:
+```
+# Allow only your country
+Action: Allow
+Country: United States
+
+# Block known bad actors
+Action: Challenge
+Threat Score: > 10
+```
+
+#### Access Control (Optional)
+
+Add CloudFlare Access for additional authentication layer:
+```
+CloudFlare Dashboard → Zero Trust → Access → Applications
+→ Add an application
+→ Self-hosted
+→ Application URL: garage.selfhosted.zip
+→ Add policy: Email ends with @yourdomain.com
+```
+
+---
+
+## 📱 Usage
+
+### Web Interface
+
+#### Login Page
+```
+URL: http://10.0.0.234:3070/login
+
+Fields:
+  - Username: [from .env]
+  - Password: [from .env]
+
+Security Notice:
+  "🔒 Protected by rate limiting and brute-force detection.
+   Maximum 5 failed attempts before 15-minute lockout."
+```
+
+#### Control Page (After Login)
+```
+┌─────────────────────────────────┐
+│   Garage Door Control           │
+│   Secure Access Panel           │
+├─────────────────────────────────┤
+│          🚪 (animated)          │
+├─────────────────────────────────┤
+│   Door Status Badge:            │
+│   🔓 Door is OPEN  (yellow)     │
+│   🔒 Door is CLOSED (green)     │
+│   (auto-refreshes every 3 sec)  │
+├─────────────────────────────────┤
+│   [ Activate Garage Door ]      │
+│         (large button)          │
+├─────────────────────────────────┤
+│        [ Logout ]               │
+├─────────────────────────────────┤
+│ 🔒 Session expires in 30 minutes│
+│ 🛡️ All actions logged/monitored │
+└─────────────────────────────────┘
+```
+
+### Mobile Usage
+
+#### Responsive Design
+- Works on phones, tablets, desktop
+- Touch-friendly buttons
+- Auto-adjusts to screen size
+
+#### Add to Home Screen (iOS)
+1. Open Safari → `https://yoururl.here`
+2. Tap Share button
+3. "Add to Home Screen"
+4. Icon appears on home screen like native app
+
+#### Add to Home Screen (Android)
+1. Open Chrome → `https://yoururl.here`
+2. Tap menu (⋮) → "Add to Home screen"
+3. Icon appears in app drawer
+
+### Session Management
+
+#### Session Duration
+- **Active**: 30 minutes from last interaction
+- **Auto-logout**: After 30 minutes idle
+- **Persistent**: Survives page refresh (until timeout)
+
+#### Manual Logout
+Click "Logout" button to:
+- Clear session immediately
+- Prevent unauthorized access
+- Good practice on shared devices
+
+---
+
+## 🔌 API Endpoints
+
+### Authentication Endpoints
+
+#### `GET /login`
+Login page HTML
+
+**Response**: HTML form
+
+---
+
+#### `POST /login`
+Authenticate user
+
+**Request**:
+```http
+POST /login HTTP/1.1
+Content-Type: application/x-www-form-urlencoded
+
+username=user&password=pass
+```
+
+**Response** (Success):
+```http
+HTTP/1.1 303 See Other
+Location: /
+Set-Cookie: session=...
+```
+
+**Response** (Failure):
+```json
+{
+  "detail": "Invalid credentials. 4 attempts remaining before 15-minute lockout."
+}
+```
+
+**Rate Limit**: 5 requests/minute per IP
+
+---
+
+#### `GET /logout`
+Terminate session
+
+**Response**:
+```http
+HTTP/1.1 303 See Other
+Location: /login
+```
+
+---
+
+### Control Endpoints
+
+#### `GET /`
+Main control page (requires auth)
+
+**Response**: HTML control interface
+
+---
+
+#### `POST /trigger`
+Activate garage door (requires auth)
+
+**Request**:
+```http
+POST /trigger HTTP/1.1
+Content-Type: application/x-www-form-urlencoded
+Cookie: session=...
+
+csrf_token=abc123xyz
+```
+
+**Response** (Success):
+```json
+{
+  "status": "success",
+  "message": "Garage door triggered"
+}
+```
+
+**Rate Limit**: 10 requests/minute per IP
+
+---
+
+#### `GET /status`
+Get door status (requires auth)
+
+**Response**:
+```json
+{
+  "is_open": true,
+  "status": "open",
+  "sensor_value": 1
+}
+```
+
+**Auto-refresh**: Web UI polls every 3 seconds
+
+---
+
+## 🐛 Troubleshooting
+
+### Service Won't Start
+
+#### Check Logs
+```bash
+sudo journalctl -u garage-door.service -n 50 --no-pager
+```
+
+#### Common Errors
+
+**"ModuleNotFoundError: No module named 'fastapi'"**
+```bash
+# Reinstall dependencies
+cd ~/garage
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+**"Permission denied: GPIO"**
+```bash
+# Add user to GPIO group
+sudo usermod -a -G gpio raspi
+sudo reboot
+```
+
+**"Missing required environment variables"**
+```bash
+# Check .env file exists
+cat ~/garage/.env
+
+# Verify variables are set
+grep -E "SECRET_KEY|USERNAME|PASSWORD" ~/garage/.env
+```
+
+**"Address already in use (port 3070)"**
+```bash
+# Find process using port
+sudo lsof -i :3070
+
+# Kill the process
+sudo kill -9 <PID>
+
+# Or change port in main.py line 642
+```
+
+---
+
+### Web Interface Not Loading
+
+#### Local Network Test
+```bash
+# From Raspberry Pi
+curl http://localhost:3070/login
+
+# From another device on same network
+curl http://10.0.0.234:3070/login
+```
+
+#### Check Firewall
+```bash
+# UFW (if installed)
+sudo ufw allow 3070/tcp
+sudo ufw reload
+
+# iptables
+sudo iptables -A INPUT -p tcp --dport 3070 -j ACCEPT
+sudo netfilter-persistent save
+```
+
+#### Check Service Status
+```bash
+sudo systemctl status garage-door.service
+
+# Expected: "Active: active (running)"
+```
+
+---
+
+### Door Status Always Shows "Loading"
+
+#### Test Sensor Directly
+```bash
+python3 << 'EOF'
+import RPi.GPIO as GPIO
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(27, GPIO.IN, pull_up_down=GPIO.PUD_UP)
+print(f"Sensor state: {GPIO.input(27)} ({'OPEN' if GPIO.input(27) else 'CLOSED'})")
+GPIO.cleanup()
+EOF
+```
+
+#### Check Wiring
+- Verify sensor connected to GPIO 27 and GND
+- Check for loose connections
+- Test with multimeter (continuity test)
+
+#### Adjust Sensor Logic
+If sensor logic is inverted (HIGH=closed, LOW=open), edit `main.py` line 128:
+```python
+# Change this:
+is_open = sensor_state == GPIO.HIGH
+
+# To this:
+is_open = sensor_state == GPIO.LOW
+```
+
+---
+
+### Relay Not Triggering
+
+#### Test Relay Directly
+```bash
+python3 << 'EOF'
+import RPi.GPIO as GPIO
+import time
+GPIO.setmode(GPIO.BCM)
+GPIO.setup(17, GPIO.OUT)
+print("Triggering relay...")
+GPIO.output(17, GPIO.HIGH)
+time.sleep(0.5)
+GPIO.output(17, GPIO.LOW)
+print("Done")
+GPIO.cleanup()
+EOF
+```
+
+#### Check Relay
+- LED on relay module should light during trigger
+- Listen for audible "click" sound
+- Check relay power (5V and GND connected)
+
+#### Adjust Pulse Duration
+If garage door not responding, increase pulse in `main.py` line 226:
+```python
+# Change from 0.5 to 1.0 seconds
+await asyncio.sleep(1.0)
+```
+
+---
+
+### Discord Alerts Not Working
+
+#### Test Webhook Manually
+```bash
+curl -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Test alert from garage door controller"}' \
+  "YOUR_DISCORD_WEBHOOK_URL"
+```
+
+#### Check .env Configuration
+```bash
+cat ~/garage/.env | grep DISCORD_WEBHOOK_URL
+```
+
+#### Check Service Logs
+```bash
+sudo journalctl -u garage-door.service | grep -i discord
+```
+
+---
+
+### CloudFlare Tunnel Issues
+
+#### All IPs Show as Tunnel Server
+```bash
+# Verify CF-Connecting-IP header is being sent
+sudo journalctl -u garage-door.service | grep "CF-Connecting-IP"
+
+# Update cloudflared
+cloudflared update
+
+# Check CloudFlare dashboard for tunnel status
+```
+
+#### DNS Not Resolving
+```bash
+# Test DNS
+nslookup garage.selfhosted.zip
+
+# Recreate DNS record
+cloudflared tunnel route dns <TUNNEL_ID> garage.selfhosted.zip
+```
+
+---
+
+### Performance Issues
+
+#### High CPU Usage
+```bash
+# Check CPU usage
+top -p $(pgrep -f "python3.*main.py")
+
+# Expected: ~5-10% idle, ~15-20% during operation
+```
+
+#### Memory Issues
+```bash
+# Check memory
+free -h
+
+# Expected: ~50MB RAM for application
+```
+
+#### Slow Response
+```bash
+# Check network latency
+ping 10.0.0.234
+
+# Check if SD card is slow (re-image if needed)
+sudo iotop
+```
+
+---
+
+## 🔧 Maintenance
+
+### Regular Maintenance
+
+#### Weekly
+```bash
+# Check service status
+sudo systemctl status garage-door.service
+
+# Review logs for errors
+sudo journalctl -u garage-door.service --since "1 week ago" | grep -i error
+
+# Test door sensor and relay
+python3 ~/garage/test_hardware.py  # Create simple test script
+```
+
+#### Monthly
+```bash
+# Update system
+sudo apt update && sudo apt upgrade -y
+
+# Update Python packages
+cd ~/garage
+source venv/bin/activate
+pip install --upgrade -r requirements.txt
+
+# Restart service
+sudo systemctl restart garage-door.service
+
+# Check disk space
+df -h
+
+# Clean old logs
+sudo journalctl --vacuum-time=30d
+```
+
+#### Quarterly
+```bash
+# Review security logs
+sudo journalctl -u garage-door.service | grep -E "Failed|Lockout|CSRF"
+
+# Rotate credentials
+# Generate new SECRET_KEY and PASSWORD
+python3 -c "import secrets; print(secrets.token_hex(32))"
+
+# Update .env file
+nano ~/garage/.env
+
+# Restart service
+sudo systemctl restart garage-door.service
+```
+
+### Backups
+
+#### Backup Configuration
+```bash
+# Create backup directory
+mkdir -p ~/backups
+
+# Backup application files
+tar -czf ~/backups/garage-backup-$(date +%Y%m%d).tar.gz \
+  -C ~/garage \
+  main.py .env requirements.txt *.md
+
+# Backup to remote server (optional)
+scp ~/backups/garage-backup-*.tar.gz user@backup-server:/backups/
+```
+
+#### Restore from Backup
+```bash
+# Extract backup
+tar -xzf ~/backups/garage-backup-20251012.tar.gz -C ~/garage-restore/
+
+# Copy files
+cp ~/garage-restore/* ~/garage/
+
+# Restart service
+sudo systemctl restart garage-door.service
+```
+
+### Updates
+
+#### Update Application Code
+```bash
+# Pull latest from git
+cd ~/garage
+git pull origin main
+
+# Or transfer updated files via SCP
+scp main.py raspi@10.0.0.234:~/garage/
+
+# Install new dependencies (if requirements.txt changed)
+source venv/bin/activate
+pip install -r requirements.txt
+
+# Restart service
+sudo systemctl restart garage-door.service
+
+# Verify
+sudo systemctl status garage-door.service
+```
+
+#### Update System
+```bash
+# Update Raspberry Pi OS
+sudo apt update
+sudo apt upgrade -y
+sudo apt autoremove -y
+
+# Reboot if kernel updated
+sudo reboot
+```
+
+---
+
+## 📊 Monitoring
+
+### System Monitoring
+
+#### Real-Time Logs
+```bash
+# Follow service logs
+sudo journalctl -u garage-door.service -f
+
+# Filter for specific events
+sudo journalctl -u garage-door.service -f | grep -E "Door|Alert|Failed"
+```
+
+#### Resource Usage
+```bash
+# CPU and memory
+top -p $(pgrep -f "python3.*main.py")
+
+# Network connections
+sudo netstat -tulpn | grep 3070
+
+# Disk I/O
+sudo iotop -p $(pgrep -f "python3.*main.py")
+```
+
+#### System Health
+```bash
+# Check temperature
+vcgencmd measure_temp
+
+# Check power supply voltage
+vcgencmd get_throttled
+
+# Result should be: throttled=0x0 (no throttling)
+```
+
+### Discord Monitoring
+
+All important events are automatically sent to Discord:
+- 🚗 Door activations
+- ⚠️ Security events (failed logins, lockouts)
+- 🔔 Door left open alerts
+- ❌ System errors
+
+### Log Analysis
+
+```bash
+# Count events by type
+sudo journalctl -u garage-door.service --since "1 week ago" | \
+  grep -E "Door|Failed|Lockout" | \
+  cut -d':' -f4- | \
+  sort | uniq -c | sort -nr
+
+# Failed login attempts by IP
+sudo journalctl -u garage-door.service | \
+  grep "Failed Login" | \
+  grep -oP 'IP: `\K[^`]+' | \
+  sort | uniq -c | sort -nr
+
+# Door activation frequency
+sudo journalctl -u garage-door.service | \
+  grep "Door Activated" | \
+  wc -l
+```
+
+---
+
+## 💡 Technologies & Concepts
+
+This project integrates several modern technologies and programming concepts:
+
+### Web Framework
+- **FastAPI** - Modern, fast web framework for building APIs with Python
+  - Automatic OpenAPI documentation
+  - Type hints and validation
+  - Async request handling
+
+### Hardware Integration
+- **GPIO Programming** - Direct hardware control using RPi.GPIO
+  - Relay control for garage door activation
+  - Magnetic sensor reading for door state detection
+- **Embedded Systems** - Running production web server on Raspberry Pi 3B
+
+### Async Programming
+- **Python asyncio** - Non-blocking operations for:
+  - Door state monitoring (background task)
+  - Discord webhook notifications
+  - Web request handling
+
+### Security Implementation
+- **Authentication** - Session-based login system
+- **Rate Limiting** - SlowAPI for brute-force protection
+- **CSRF Protection** - Tokens for cross-site request forgery prevention
+- **IP Detection** - CloudFlare header parsing for real client IPs
+
+### External Integrations
+- **Discord Webhooks** - Real-time notifications via httpx
+- **CloudFlare Tunnel** - Secure remote access with automatic HTTPS
+
+### DevOps & Deployment
+- **Systemd Services** - Linux daemon management
+- **Environment Variables** - python-dotenv for secure configuration
+- **Virtual Environments** - Isolated Python dependencies
+
+### Frontend Development
+- **Responsive Design** - Mobile-first CSS with animations
+- **Real-time Updates** - JavaScript fetch API with auto-refresh
+- **Progressive Enhancement** - Works without JavaScript for basic functions
+
+### State Management
+- **Background Monitoring** - Continuous door state tracking
+- **Event-Driven Alerts** - Time-based notification system
+- **Session Persistence** - Server-side session management
+
+---
+
+## 📄 Files Reference
+
+### Project Structure
+
+```
+garage/
+├── main.py                    # Main application code
+├── requirements.txt           # Python dependencies
+├── .env                       # Environment variables (credentials)
+├── .gitignore                 # Git ignore file
+├── README.md                  # This file
+└── venv/                      # Python virtual environment (created)
+    ├── bin/
+    ├── lib/
+    └── ...
+```
+
+### Configuration Files
+
+#### `.env`
+```bash
+SECRET_KEY="..."           # Session encryption key
+USERNAME="..."             # Login username
+PASSWORD="..."             # Login password
+DISCORD_WEBHOOK_URL="..."  # Discord webhook for alerts
+```
+
+#### `requirements.txt`
+```
+fastapi                    # Web framework
+uvicorn[standard]          # ASGI server
+starlette                  # Web toolkit
+python-dotenv              # Environment variable loading
+httpx                      # HTTP client for Discord
+slowapi                    # Rate limiting
+RPi.GPIO                   # GPIO control
+itsdangerous               # Session security
+python-multipart           # Form data parsing
+```
+
+#### Systemd Service
+Location: `/etc/systemd/system/garage-door.service`
+
+---
+
+## 🔐 Security Best Practices
+
+### Recommended Security Measures
+
+1. **Change Default Credentials**
+   ```bash
+   # Generate strong password
+   openssl rand -base64 32
+
+   # Update .env file
+   nano ~/garage/.env
+   ```
+
+2. **Use HTTPS Only**
+   - Access via CloudFlare Tunnel (automatic HTTPS)
+   - Or set up Let's Encrypt on local network
+   - Set `https_only=True` in main.py line 43
+
+3. **Firewall Configuration**
+   ```bash
+   # Allow only from specific IPs
+   sudo iptables -A INPUT -p tcp --dport 3070 -s YOUR_HOME_IP -j ACCEPT
+   sudo iptables -A INPUT -p tcp --dport 3070 -j DROP
+   sudo netfilter-persistent save
+   ```
+
+4. **Disable SSH Password Auth**
+   ```bash
+   # Edit SSH config
+   sudo nano /etc/ssh/sshd_config
+
+   # Set:
+   PasswordAuthentication no
+   PubkeyAuthentication yes
+
+   # Restart SSH
+   sudo systemctl restart ssh
+   ```
+
+5. **Keep System Updated**
+   ```bash
+   # Auto-update (optional)
+   sudo apt install unattended-upgrades
+   sudo dpkg-reconfigure -plow unattended-upgrades
+   ```
+
+6. **Monitor Failed Access**
+   ```bash
+   # Check failed login attempts
+   sudo journalctl -u garage-door.service | \
+     grep "Failed" | tail -20
+   ```
+
+7. **Use CloudFlare Access**
+   - Add extra authentication layer
+   - Require email verification
+   - Geo-restrict access
+
+---
+
+## 🆘 Support & Contributing
+
+### Getting Help
+
+- 📖 **Documentation**: Read all `.md` files in project
+- 🔍 **Logs**: Check `sudo journalctl -u garage-door.service`
+- 💬 **Issues**: Report bugs with log output
+- 📧 **Contact**: [Your contact info]
+
+### Contributing
+
+Contributions welcome! Please:
+1. Fork the repository
+2. Create feature branch
+3. Test thoroughly on Raspberry Pi
+4. Submit pull request with description
+
+---
+
+## 📝 License
+
+This project is licensed under the MIT License.
+
+---
+
+## ⚠️ Disclaimer
+
+**USE AT YOUR OWN RISK**
+
+This software controls physical hardware (garage door). The authors are not responsible for:
+- Property damage
+- Security breaches
+- Injury or accidents
+- Malfunction or errors
+
+**Always test thoroughly before production use!**
+
+**Ensure proper safety measures:**
+- Door sensors working correctly
+- Emergency manual override accessible
+- Proper wiring and insulation
+- Regular maintenance checks
+
+---
+
+## 📜 Version History
+
+### v1.0.0 (2025-10-12)
+- ✨ Initial release
+- 🔐 Enterprise security features
+- 🔔 Door monitoring with Discord alerts
+- 🌐 CloudFlare Tunnel support
+- 📱 Responsive web UI
+- 🚀 Systemd service integration
+
+---
+
+## 🎯 Quick Start Summary
+
+```bash
+# 1. Flash Raspberry Pi OS and SSH in
+ssh raspi@10.0.0.234
+
+# 2. Transfer project files
+scp -r garage/* raspi@10.0.0.234:~/garage/
+
+# 3. Install dependencies
+cd ~/garage
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+
+# 4. Configure .env
+nano .env
+# Add SECRET_KEY, USERNAME, PASSWORD, DISCORD_WEBHOOK_URL
+
+# 5. Wire hardware
+# GPIO 17 → Relay → Garage door button terminals
+# GPIO 27 → Door sensor → GND
+
+# 6. Deploy as service
+sudo cp garage-door.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now garage-door.service
+
+# 7. Access web interface
+# Local: http://10.0.0.234:3070
+# Remote: https://yoururl.here (after CloudFlare setup)
+
+# 8. Test and monitor
+sudo journalctl -u garage-door.service -f
+```
+
+---
+
+## 📞 Emergency Procedures
+
+### Power Failure
+- Service auto-starts on boot (systemd)
+- Door monitoring resumes automatically
+- Sessions cleared (re-login required)
+
+### Internet Outage
+- Local network access still works (http://10.0.0.234:3070)
+- CloudFlare tunnel unavailable
+- Discord alerts will fail (queued/lost)
+
+### Hardware Failure
+- **Relay failure**: Use manual button on garage opener
+- **Pi failure**: Use garage remote or wall button
+- **Power failure**: Garage door manually operable
+
+### Security Breach
+```bash
+# 1. Immediately change credentials
+nano ~/garage/.env
+
+# 2. Restart service
+sudo systemctl restart garage-door.service
+
+# 3. Review logs for unauthorized access
+sudo journalctl -u garage-door.service | grep -E "Login|Trigger"
+
+# 4. Block suspicious IPs
+sudo iptables -A INPUT -s SUSPICIOUS_IP -j DROP
+
+# 5. Rotate Discord webhook
+# Create new webhook in Discord
+# Update .env with new URL
+```
+
+---
+
+**Built with ❤️ by Steven Olsen**
+
+*Secure • Reliable • Open Source*

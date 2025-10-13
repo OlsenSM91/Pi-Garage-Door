@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+starlette
+python-dotenv
+httpx
+slowapi
+RPi.GPIO
+itsdangerous
+python-multipart
