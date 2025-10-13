@@ -67,49 +67,97 @@ GPIO.setup(SENSOR_PIN, GPIO.IN, pull_up_down=GPIO.PUD_UP)  # Input with pull-up 
 def get_real_client_ip(request: Request) -> str:
     """Extract real client IP from CloudFlare headers or fallback to direct connection (IPv4 preferred)"""
     import ipaddress
+    import re
 
     def is_ipv6(ip_str: str) -> bool:
         """Check if IP string is IPv6"""
         try:
-            return ipaddress.ip_address(ip_str).version == 6
+            addr = ipaddress.ip_address(ip_str)
+            return addr.version == 6
         except:
             return False
 
-    def extract_ipv4(ip_list: str) -> str:
-        """Extract first IPv4 from comma-separated list, or return first IP"""
+    def simplify_ipv6(ip_str: str) -> str:
+        """Convert IPv6 to short form for cleaner display"""
+        try:
+            addr = ipaddress.ip_address(ip_str)
+            if addr.version == 6:
+                # Check if it's IPv4-mapped IPv6 (::ffff:192.168.1.1)
+                if ip_str.startswith("::ffff:"):
+                    return ip_str.replace("::ffff:", "")
+                # Return compressed IPv6 format
+                return addr.compressed
+            return ip_str
+        except:
+            return ip_str
+
+    def extract_best_ip(ip_list: str) -> str:
+        """Extract best IP from comma-separated list (prefer IPv4, simplify IPv6)"""
+        if not ip_list:
+            return "unknown"
+
         ips = [ip.strip() for ip in ip_list.split(",")]
-        # Try to find IPv4 first
+
+        # First pass: look for IPv4
         for ip in ips:
             if ip and not is_ipv6(ip):
                 return ip
-        # If no IPv4 found, return first IP
-        return ips[0] if ips else "unknown"
+
+        # Second pass: if only IPv6, return first one simplified
+        for ip in ips:
+            if ip:
+                return simplify_ipv6(ip)
+
+        return "unknown"
+
+    # CloudFlare IPv6 header (real IPv6 if present - CloudFlare Pseudo IPv4 feature)
+    # Check this FIRST because CF-Connecting-IP might contain fake pseudo IPv4
+    cf_ipv6 = request.headers.get("CF-Connecting-IPv6")
+    cf_pseudo_ipv4 = request.headers.get("CF-Pseudo-IPv4")
+
+    if cf_ipv6:
+        result = simplify_ipv6(cf_ipv6)
+        if cf_pseudo_ipv4:
+            print(f"[IP Detection] CF-Connecting-IPv6: {cf_ipv6} -> {result} (Pseudo IPv4: {cf_pseudo_ipv4})")
+        else:
+            print(f"[IP Detection] CF-Connecting-IPv6: {cf_ipv6} -> {result}")
+        return result
 
     # CloudFlare passes real IP in CF-Connecting-IP header
+    # Note: This might be pseudo IPv4 (Class E: 240.0.0.0/4) if user is on IPv6
     cf_ip = request.headers.get("CF-Connecting-IP")
     if cf_ip:
-        return extract_ipv4(cf_ip)
+        result = extract_best_ip(cf_ip)
+        # Check if it's a pseudo IPv4 (Class E starts with 240-255)
+        if result.startswith(("240.", "241.", "242.", "243.", "244.", "245.", "246.", "247.",
+                              "248.", "249.", "250.", "251.", "252.", "253.", "254.", "255.")):
+            print(f"[IP Detection] CF-Connecting-IP: {cf_ip} (Pseudo IPv4 - real IPv6 not provided)")
+        else:
+            print(f"[IP Detection] CF-Connecting-IP: {cf_ip} -> {result}")
+        return result
 
     # X-Forwarded-For as fallback for other proxies
     x_forwarded = request.headers.get("X-Forwarded-For")
     if x_forwarded:
-        return extract_ipv4(x_forwarded)
+        result = extract_best_ip(x_forwarded)
+        print(f"[IP Detection] X-Forwarded-For: {x_forwarded} -> {result}")
+        return result
 
     # X-Real-IP as another fallback
     x_real_ip = request.headers.get("X-Real-IP")
     if x_real_ip:
-        return extract_ipv4(x_real_ip)
+        result = extract_best_ip(x_real_ip)
+        print(f"[IP Detection] X-Real-IP: {x_real_ip} -> {result}")
+        return result
 
-    # Direct connection IP (no proxy) - prefer IPv4
+    # Direct connection IP (no proxy)
     if request.client:
         client_ip = request.client.host
-        # If it's IPv6 and there's a mapped IPv4, extract it
-        if is_ipv6(client_ip):
-            # Check if it's IPv4-mapped IPv6 (::ffff:192.168.1.1)
-            if client_ip.startswith("::ffff:"):
-                return client_ip.replace("::ffff:", "")
-        return client_ip
+        result = simplify_ipv6(client_ip)
+        print(f"[IP Detection] Direct connection: {client_ip} -> {result}")
+        return result
 
+    print("[IP Detection] No IP found, returning unknown")
     return "unknown"
 
 def get_door_status() -> dict:
@@ -162,8 +210,11 @@ def record_failed_attempt(ip: str):
 
 # Dependency for authentication
 def get_current_user(request: Request):
+    from fastapi.responses import RedirectResponse
+
     if not request.session.get("user"):
-        raise HTTPException(status_code=401, detail="Unauthorized")
+        # Redirect to login instead of showing error
+        return None
 
     # Check session expiry
     session_created = request.session.get("created_at")
@@ -171,7 +222,7 @@ def get_current_user(request: Request):
         created = datetime.fromisoformat(session_created)
         if datetime.now() - created > timedelta(minutes=30):
             request.session.clear()
-            raise HTTPException(status_code=401, detail="Session expired")
+            return None
 
     return request.session.get("user")
 
@@ -235,6 +286,8 @@ async def logout(request: Request):
 @app.get("/", response_class=HTMLResponse)
 async def get_control_page(request: Request):
     user = get_current_user(request)
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
     csrf_token = request.session.get("csrf_token", "")
     return HTMLResponse(get_control_page_html(csrf_token))
 
@@ -243,6 +296,8 @@ async def get_control_page(request: Request):
 @limiter.limit("10/minute")  # Prevent spam - max 10 triggers per minute
 async def trigger_relay(request: Request, csrf_token: str = Form(...)):
     user = get_current_user(request)
+    if not user:
+        return RedirectResponse(url="/login", status_code=303)
     client_ip = get_real_client_ip(request)
 
     # CSRF validation
@@ -279,6 +334,8 @@ async def trigger_relay(request: Request, csrf_token: str = Form(...)):
 async def door_status(request: Request):
     """Get current door status - requires authentication"""
     user = get_current_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
     status = get_door_status()
     return status
 
@@ -308,9 +365,9 @@ async def monitor_door_status():
                     if open_duration >= ALERT_THRESHOLD and last_alert_sent is None:
                         minutes_open = int(open_duration.total_seconds() / 60)
                         await send_discord_alert(
-                            f"⚠️ **Garage Door Left Open**\\n"
-                            f"Duration: `{minutes_open} minutes`\\n"
-                            f"Opened at: `{door_open_since.strftime('%H:%M:%S')}`\\n"
+                            f"⚠️ **Garage Door Left Open**\n"
+                            f"Duration: `{minutes_open} minutes`\n"
+                            f"Opened at: `{door_open_since.strftime('%H:%M:%S')}`\n"
                             f"Please check if this is intentional!"
                         )
                         last_alert_sent = current_time
@@ -322,9 +379,9 @@ async def monitor_door_status():
                         if time_since_last_alert >= REPEAT_ALERT_INTERVAL:
                             minutes_open = int(open_duration.total_seconds() / 60)
                             await send_discord_alert(
-                                f"🚨 **Garage Door STILL Open**\\n"
-                                f"Duration: `{minutes_open} minutes`\\n"
-                                f"Opened at: `{door_open_since.strftime('%H:%M:%S')}`\\n"
+                                f"🚨 **Garage Door STILL Open**\n"
+                                f"Duration: `{minutes_open} minutes`\n"
+                                f"Opened at: `{door_open_since.strftime('%H:%M:%S')}`\n"
                                 f"⚠️ Door has been open for over {minutes_open} minutes!"
                             )
                             last_alert_sent = current_time
@@ -339,8 +396,8 @@ async def monitor_door_status():
                     # Only send closed notification if door was open long enough to trigger alerts
                     if last_alert_sent is not None:
                         await send_discord_alert(
-                            f"✅ **Garage Door Closed**\\n"
-                            f"Was open for: `{minutes_open} minutes`\\n"
+                            f"✅ **Garage Door Closed**\n"
+                            f"Was open for: `{minutes_open} minutes`\n"
                             f"Closed at: `{current_time.strftime('%H:%M:%S')}`"
                         )
                         print(f"Door closed after {minutes_open} minutes")
