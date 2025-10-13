@@ -4,7 +4,7 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 
 ![Python](https://img.shields.io/badge/python-3.11-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.119.0-green.svg)
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![License](https://img.shields.io/badge/license-The%20Unlicense-blue))
 
 ### Web Interface
 <img width="1008" height="1893" alt="Screenshot_20251012-171100" src="https://github.com/user-attachments/assets/3df3e2f1-9698-491d-9681-62d9ee8b3d3a" />
