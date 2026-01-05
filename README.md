@@ -56,7 +56,7 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 ### Components
 | Component | Specification | Amazon Link | Notes |
 |-----------|--------------|-------------|-------|
-| **Raspberry Pi** | 3B v1.2 or newer | [Buy on Amazon](https://a.co/d/5volc3C) | Tested on 3B, compatible with 4/5 |
+| **Raspberry Pi** | 3B v1.2 or newer | [Buy on Amazon](https://a.co/d/5volc3C) | Tested on 3B and 5, compatible with 4 |
 | **Relay Module** | 5V Single Channel | [Buy on Amazon](https://a.co/d/3oeR67d) | For triggering garage door |
 | **Magnetic Sensor** | N.O. Reed Switch | [Buy on Amazon](https://a.co/d/gcJET4m) | Detects open/closed state |
 | **Power Supply** | 5V 2.5A+ | - | Official Pi adapter recommended |
@@ -79,6 +79,33 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 - 🔌 **Screw terminals** - For easy wire connections
 - 🧰 **Enclosure** - Protect Pi from dust/moisture
 - 💡 **Status LED** - Visual door status indicator
+
+### Raspberry Pi 5 Compatibility
+
+⚠️ **Important**: Raspberry Pi 5 requires different GPIO libraries than Pi 3/4.
+
+#### What Changed
+The original `RPi.GPIO` library does not work reliably on Raspberry Pi 5 due to the new RP1 I/O controller. This project uses `rpi-lgpio` as a drop-in replacement that provides the same API but uses the modern `lgpio` library under the hood.
+
+#### Required System Packages for Pi 5
+```bash
+# Install system dependencies
+sudo apt-get update
+sudo apt-get install -y swig liblgpio-dev
+```
+
+#### Python Package Differences
+- **Pi 3B/4**: Uses `RPi.GPIO` (original library)
+- **Pi 5**: Uses `rpi-lgpio` (drop-in replacement)
+
+The `requirements.txt` file has been updated to use `rpi-lgpio` which works on **both Pi 3/4 and Pi 5**. No code changes are needed - the API is identical.
+
+#### Installation Notes
+If you're upgrading from Pi 3B/4 to Pi 5:
+1. Install system dependencies: `sudo apt-get install -y swig liblgpio-dev`
+2. Uninstall old library: `pip uninstall RPi.GPIO`
+3. Install new library: `pip install rpi-lgpio`
+4. No code changes needed - the application works as-is!
 
 ---
 
@@ -187,6 +214,9 @@ sudo apt update && sudo apt upgrade -y
 
 # Install required system packages
 sudo apt install -y python3-pip python3-venv git
+
+# For Raspberry Pi 5 ONLY - install additional GPIO dependencies
+sudo apt install -y swig liblgpio-dev
 
 # Configure GPIO permissions
 sudo usermod -a -G gpio raspi
@@ -1327,7 +1357,7 @@ starlette                  # Web toolkit
 python-dotenv              # Environment variable loading
 httpx                      # HTTP client for Discord
 slowapi                    # Rate limiting
-RPi.GPIO                   # GPIO control
+rpi-lgpio                  # GPIO control (Pi 3/4/5 compatible)
 itsdangerous               # Session security
 python-multipart           # Form data parsing
 ```

@@ -4,6 +4,6 @@ starlette
 python-dotenv
 httpx
 slowapi
-RPi.GPIO
+rpi-lgpio
 itsdangerous
 python-multipart
