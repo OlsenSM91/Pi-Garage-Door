@@ -39,7 +39,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SECRET_KEY,
-    max_age=1800,  # 30 minute session timeout
+    max_age=28800,  # 8 hour session timeout
     same_site="strict",
     https_only=False  # Set to True when using HTTPS
 )
@@ -433,115 +433,210 @@ def get_login_page_html():
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Garage Door Control</title>
+    <title>Garage Control</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg: #0F172A;
+            --surface: #1E293B;
+            --accent: #22C55E;
+            --accent-glow: rgba(34,197,94,0.2);
+            --text: #F8FAFC;
+            --muted: #94A3B8;
+            --border: #334155;
         }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+            background: var(--bg);
+            min-height: 100dvh;
             display: flex;
-            justify-content: center;
             align-items: center;
-            min-height: 100vh;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            justify-content: center;
+            padding: 24px;
         }
-        .login-container {
-            background: white;
-            padding: 40px;
-            border-radius: 16px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-            width: 90%;
-            max-width: 400px;
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: radial-gradient(#334155 1px, transparent 1px);
+            background-size: 28px 28px;
+            opacity: 0.18;
+            pointer-events: none;
         }
-        .login-header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        .login-header h1 {
-            color: #333;
-            font-size: 28px;
-            margin-bottom: 8px;
-        }
-        .login-header p {
-            color: #666;
-            font-size: 14px;
-        }
-        .form-group {
-            margin-bottom: 20px;
-        }
-        .form-group label {
-            display: block;
-            margin-bottom: 8px;
-            color: #333;
-            font-weight: 500;
-            font-size: 14px;
-        }
-        .form-group input {
+        .card {
             width: 100%;
-            padding: 12px 16px;
-            border: 2px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 16px;
-            transition: border-color 0.3s;
+            max-width: 400px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 40px 32px;
+            box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+            position: relative;
+            z-index: 1;
         }
-        .form-group input:focus {
+        .brand {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        .logo {
+            width: 60px;
+            height: 60px;
+            background: rgba(34,197,94,0.08);
+            border: 1.5px solid rgba(34,197,94,0.22);
+            border-radius: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 16px;
+        }
+        .brand h1 {
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.3px;
+        }
+        .brand p {
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+        .field { margin-bottom: 20px; }
+        label {
+            display: block;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            letter-spacing: 0.7px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+        input[type=text], input[type=password] {
+            width: 100%;
+            background: #0A1628;
+            border: 1.5px solid var(--border);
+            border-radius: 10px;
+            padding: 13px 16px;
+            font-size: 15px;
+            font-family: inherit;
+            color: var(--text);
             outline: none;
-            border-color: #667eea;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            -webkit-appearance: none;
         }
+        input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+        input::placeholder { color: #364A63; }
+        .pw-wrap { position: relative; }
+        .pw-wrap input { padding-right: 48px; }
+        .pw-toggle {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #475569;
+            display: flex;
+            padding: 6px;
+            border-radius: 6px;
+            transition: color 0.15s;
+        }
+        .pw-toggle:hover { color: var(--muted); }
+        .pw-toggle:focus-visible { outline: 2px solid var(--accent); }
         .btn-login {
             width: 100%;
-            padding: 14px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+            margin-top: 8px;
+            padding: 15px;
+            background: var(--accent);
+            color: #061406;
             border: none;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: 600;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 700;
+            font-family: inherit;
             cursor: pointer;
-            transition: transform 0.2s, box-shadow 0.2s;
+            transition: background 0.2s, box-shadow 0.2s, transform 0.1s;
         }
         .btn-login:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+            background: #16a34a;
+            box-shadow: 0 0 28px rgba(34,197,94,0.28);
         }
-        .btn-login:active {
-            transform: translateY(0);
+        .btn-login:active { transform: scale(0.98); }
+        .btn-login:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .notice {
+            margin-top: 24px;
+            display: flex;
+            gap: 10px;
+            padding: 12px 14px;
+            background: rgba(255,255,255,0.02);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 10px;
         }
-        .security-notice {
-            margin-top: 20px;
-            padding: 12px;
-            background-color: #f8f9fa;
-            border-left: 4px solid #667eea;
-            border-radius: 4px;
-            font-size: 13px;
-            color: #666;
-        }
+        .notice p { font-size: 12px; color: #475569; line-height: 1.6; }
     </style>
 </head>
 <body>
-    <div class="login-container">
-        <div class="login-header">
-            <h1>🚗 Garage Door Control</h1>
-            <p>Secure Access Portal</p>
+    <div class="card">
+        <div class="brand">
+            <div class="logo" aria-hidden="true">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+                    <rect x="2" y="3" width="20" height="17" rx="1.5" stroke="#22C55E" stroke-width="1.75"/>
+                    <line x1="2" y1="8.5" x2="22" y2="8.5" stroke="#22C55E" stroke-width="1.5"/>
+                    <line x1="2" y1="13" x2="22" y2="13" stroke="#22C55E" stroke-width="1.5"/>
+                    <circle cx="12" cy="18" r="1.25" fill="#22C55E"/>
+                </svg>
+            </div>
+            <h1>Garage Control</h1>
+            <p>Sign in to continue</p>
         </div>
         <form action="/login" method="post">
-            <div class="form-group">
+            <div class="field">
                 <label for="username">Username</label>
-                <input type="text" id="username" name="username" required autocomplete="username">
+                <input type="text" id="username" name="username" required autocomplete="username" placeholder="Your username">
             </div>
-            <div class="form-group">
+            <div class="field">
                 <label for="password">Password</label>
-                <input type="password" id="password" name="password" required autocomplete="current-password">
+                <div class="pw-wrap">
+                    <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Your password">
+                    <button type="button" class="pw-toggle" id="pwBtn" aria-label="Show password">
+                        <svg id="iconShow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        <svg id="iconHide" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                            <line x1="1" y1="1" x2="23" y2="23"/>
+                        </svg>
+                    </button>
+                </div>
             </div>
-            <button type="submit" class="btn-login">Login</button>
+            <button type="submit" class="btn-login">Sign In</button>
         </form>
-        <div class="security-notice">
-            🔒 Protected by rate limiting and brute-force detection. Maximum 5 failed attempts before 15-minute lockout.
+        <div class="notice">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+            <p>Rate limiting &amp; brute-force protection active. Max 5 failed attempts before 15-minute lockout.</p>
         </div>
     </div>
+    <script>
+        const pwBtn = document.getElementById('pwBtn');
+        const pwInput = document.getElementById('password');
+        const iconShow = document.getElementById('iconShow');
+        const iconHide = document.getElementById('iconHide');
+        pwBtn.addEventListener('click', () => {
+            const vis = pwInput.type === 'text';
+            pwInput.type = vis ? 'password' : 'text';
+            iconShow.style.display = vis ? '' : 'none';
+            iconHide.style.display = vis ? 'none' : '';
+            pwBtn.setAttribute('aria-label', vis ? 'Show password' : 'Hide password');
+        });
+    </script>
 </body>
 </html>"""
 
@@ -551,257 +646,373 @@ def get_control_page_html(csrf_token: str):
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Garage Door Control</title>
+    <title>Garage Control</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        * {{
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        *, *::before, *::after {{ margin: 0; padding: 0; box-sizing: border-box; }}
+        :root {{
+            --bg: #0F172A;
+            --surface: #1E293B;
+            --accent: #22C55E;
+            --accent-glow: rgba(34,197,94,0.2);
+            --amber: #F59E0B;
+            --text: #F8FAFC;
+            --muted: #94A3B8;
+            --border: #334155;
+            --red: #EF4444;
         }}
         body {{
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+            background: var(--bg);
+            min-height: 100dvh;
             display: flex;
-            justify-content: center;
+            flex-direction: column;
+        }}
+        body::before {{
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: radial-gradient(#334155 1px, transparent 1px);
+            background-size: 28px 28px;
+            opacity: 0.15;
+            pointer-events: none;
+        }}
+        .topbar {{
+            display: flex;
             align-items: center;
-            min-height: 100vh;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            justify-content: space-between;
+            padding: 18px 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            position: relative;
+            z-index: 2;
         }}
-        .container {{
-            background: white;
-            padding: 40px;
-            border-radius: 16px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-            text-align: center;
-            width: 90%;
-            max-width: 450px;
+        .topbar-left {{
+            display: flex;
+            align-items: center;
+            gap: 10px;
         }}
-        .header {{
-            margin-bottom: 30px;
+        .logo-wrap {{
+            width: 36px;
+            height: 36px;
+            background: rgba(34,197,94,0.08);
+            border: 1px solid rgba(34,197,94,0.2);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }}
-        .header h1 {{
-            color: #333;
-            font-size: 32px;
-            margin-bottom: 8px;
+        .topbar h1 {{
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.2px;
         }}
-        .header p {{
-            color: #666;
-            font-size: 14px;
+        .btn-signout {{
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: rgba(255,255,255,0.03);
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 500;
+            font-family: inherit;
+            text-decoration: none;
+            transition: background 0.15s, border-color 0.15s, color 0.15s;
         }}
-        .door-icon {{
-            font-size: 80px;
-            margin: 20px 0;
-            animation: pulse 2s infinite;
+        .btn-signout:hover {{
+            background: rgba(239,68,68,0.08);
+            border-color: rgba(239,68,68,0.3);
+            color: var(--red);
         }}
-        @keyframes pulse {{
-            0%, 100% {{ transform: scale(1); }}
-            50% {{ transform: scale(1.05); }}
+        .btn-signout:focus-visible {{ outline: 2px solid var(--red); outline-offset: 2px; }}
+        main {{
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 28px 20px;
+            gap: 16px;
+            position: relative;
+            z-index: 1;
+        }}
+        .status-card {{
+            width: 100%;
+            max-width: 440px;
+            background: var(--surface);
+            border: 2px solid var(--border);
+            border-radius: 20px;
+            padding: 24px 22px;
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        }}
+        .status-card.state-closed {{
+            border-color: rgba(34,197,94,0.45);
+            box-shadow: 0 0 30px rgba(34,197,94,0.07);
+        }}
+        .status-card.state-open {{
+            border-color: var(--amber);
+            animation: pulse-open 2.5s ease-in-out infinite;
+        }}
+        @keyframes pulse-open {{
+            0%, 100% {{ box-shadow: 0 0 30px rgba(245,158,11,0.12); }}
+            50% {{ box-shadow: 0 0 50px rgba(245,158,11,0.24); }}
+        }}
+        @media (prefers-reduced-motion: reduce) {{
+            .status-card.state-open {{ animation: none; box-shadow: 0 0 30px rgba(245,158,11,0.15); }}
+        }}
+        .s-icon {{
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.4s;
+        }}
+        .state-closed .s-icon {{ background: rgba(34,197,94,0.1); }}
+        .state-open .s-icon {{ background: rgba(245,158,11,0.1); }}
+        .state-loading .s-icon {{ background: rgba(255,255,255,0.04); }}
+        .s-info {{ flex: 1; min-width: 0; }}
+        .s-badge {{
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+            display: block;
+            transition: color 0.4s;
+        }}
+        .state-closed .s-badge {{ color: var(--accent); }}
+        .state-open .s-badge {{ color: var(--amber); }}
+        .state-loading .s-badge {{ color: var(--muted); }}
+        .s-title {{
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: -0.3px;
+        }}
+        .s-hint {{
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 3px;
+        }}
+        .trigger-wrap {{
+            width: 100%;
+            max-width: 440px;
         }}
         .btn-trigger {{
             width: 100%;
-            padding: 20px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
+            padding: 18px 24px;
+            background: var(--accent);
+            color: #051606;
             border: none;
-            border-radius: 12px;
-            font-size: 20px;
-            font-weight: 600;
+            border-radius: 16px;
+            font-size: 16px;
+            font-weight: 700;
+            font-family: inherit;
             cursor: pointer;
-            transition: transform 0.2s, box-shadow 0.2s;
-            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: background 0.2s, box-shadow 0.2s, transform 0.1s;
         }}
         .btn-trigger:hover {{
-            transform: translateY(-2px);
-            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+            background: #16a34a;
+            box-shadow: 0 0 32px rgba(34,197,94,0.28);
         }}
-        .btn-trigger:active {{
-            transform: translateY(0);
-        }}
+        .btn-trigger:active {{ transform: scale(0.98); }}
         .btn-trigger:disabled {{
-            background: #ccc;
+            background: rgba(255,255,255,0.06);
+            color: #475569;
             cursor: not-allowed;
             transform: none;
+            box-shadow: none;
         }}
-        .btn-logout {{
-            width: 100%;
-            padding: 12px;
-            background: white;
-            color: #667eea;
-            border: 2px solid #667eea;
-            border-radius: 8px;
-            font-size: 14px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-        }}
-        .btn-logout:hover {{
-            background: #667eea;
-            color: white;
-        }}
-        .status-message {{
-            margin: 20px 0;
-            padding: 12px;
-            border-radius: 8px;
-            font-weight: 500;
-            display: none;
-        }}
-        .status-message.success {{
-            background-color: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }}
-        .status-message.error {{
-            background-color: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }}
-        .security-info {{
-            margin-top: 20px;
-            padding: 12px;
-            background-color: #f8f9fa;
-            border-radius: 8px;
-            font-size: 12px;
-            color: #666;
-        }}
-        .door-status {{
-            margin: 20px 0;
-            padding: 16px;
+        .btn-trigger:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
+        @keyframes spin {{ to {{ transform: rotate(360deg); }} }}
+        .spin {{ animation: spin 0.9s linear infinite; }}
+        .toast {{
+            position: fixed;
+            top: -80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--surface);
+            border: 1px solid var(--border);
             border-radius: 12px;
-            font-size: 18px;
-            font-weight: 600;
+            padding: 11px 18px;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text);
+            white-space: nowrap;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            transition: top 0.3s cubic-bezier(0.34,1.56,0.64,1), opacity 0.3s;
+            opacity: 0;
+            z-index: 50;
+        }}
+        .toast.visible {{ top: 20px; opacity: 1; }}
+        .toast.ok {{ border-color: rgba(34,197,94,0.4); }}
+        .toast.err {{ border-color: rgba(239,68,68,0.4); }}
+        footer {{
             text-align: center;
-            transition: all 0.3s;
-        }}
-        .door-status.open {{
-            background-color: #fff3cd;
-            color: #856404;
-            border: 2px solid #ffc107;
-        }}
-        .door-status.closed {{
-            background-color: #d4edda;
-            color: #155724;
-            border: 2px solid #28a745;
-        }}
-        .door-status.loading {{
-            background-color: #e7e7e7;
-            color: #666;
-            border: 2px solid #ccc;
-        }}
-        .status-icon {{
-            font-size: 24px;
-            margin-right: 8px;
+            padding: 12px 20px 24px;
+            font-size: 12px;
+            color: #3B526B;
+            position: relative;
+            z-index: 1;
         }}
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>Garage Door Control</h1>
-            <p>Secure Access Panel</p>
+    <header class="topbar">
+        <div class="topbar-left">
+            <div class="logo-wrap" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                    <rect x="2" y="3" width="20" height="17" rx="1.5" stroke="#22C55E" stroke-width="1.75"/>
+                    <line x1="2" y1="8.5" x2="22" y2="8.5" stroke="#22C55E" stroke-width="1.5"/>
+                    <line x1="2" y1="13" x2="22" y2="13" stroke="#22C55E" stroke-width="1.5"/>
+                    <circle cx="12" cy="18" r="1.25" fill="#22C55E"/>
+                </svg>
+            </div>
+            <h1>Garage Control</h1>
         </div>
-
-        <div class="door-icon">🚪</div>
-
-        <div id="doorStatus" class="door-status loading">
-            <span class="status-icon">⏳</span>
-            <span id="doorStatusText">Checking door status...</span>
-        </div>
-
-        <div id="statusMessage" class="status-message"></div>
-
-        <form id="triggerForm" action="/trigger" method="post">
-            <input type="hidden" name="csrf_token" value="{csrf_token}">
-            <button type="submit" class="btn-trigger" id="triggerBtn">
-                Activate Garage Door
-            </button>
-        </form>
-
-        <a href="/logout" style="text-decoration: none;">
-            <button type="button" class="btn-logout">Logout</button>
+        <a href="/logout" class="btn-signout">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            Sign Out
         </a>
+    </header>
 
-        <div class="security-info">
-            🔒 Session expires in 30 minutes<br>
-            🛡️ All actions are logged and monitored
+    <main>
+        <div id="sCard" class="status-card state-loading" role="status" aria-live="polite" aria-atomic="true">
+            <div class="s-icon" id="sIcon">
+                <svg class="spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+                </svg>
+            </div>
+            <div class="s-info">
+                <span class="s-badge" id="sBadge">Checking</span>
+                <div class="s-title" id="sTitle">Door Status</div>
+                <div class="s-hint" id="sHint">Please wait&hellip;</div>
+            </div>
         </div>
-    </div>
+
+        <div class="trigger-wrap">
+            <form id="tForm" action="/trigger" method="post">
+                <input type="hidden" name="csrf_token" value="{csrf_token}">
+                <button type="submit" id="tBtn" class="btn-trigger">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
+                    </svg>
+                    <span id="tLabel">Activate Door</span>
+                </button>
+            </form>
+        </div>
+    </main>
+
+    <div id="toast" class="toast" role="alert" aria-atomic="true" aria-live="polite"></div>
+
+    <footer>Session expires in 8 hours &nbsp;&middot;&nbsp; All actions monitored</footer>
 
     <script>
-        const form = document.getElementById('triggerForm');
-        const btn = document.getElementById('triggerBtn');
-        const statusMsg = document.getElementById('statusMessage');
-        const doorStatus = document.getElementById('doorStatus');
-        const doorStatusText = document.getElementById('doorStatusText');
+        const sCard = document.getElementById('sCard');
+        const sIcon = document.getElementById('sIcon');
+        const sBadge = document.getElementById('sBadge');
+        const sTitle = document.getElementById('sTitle');
+        const sHint = document.getElementById('sHint');
+        const tBtn = document.getElementById('tBtn');
+        const tLabel = document.getElementById('tLabel');
+        const tForm = document.getElementById('tForm');
+        const toastEl = document.getElementById('toast');
 
-        // Function to update door status
-        async function updateDoorStatus() {{
+        const SVG_CLOSED = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+        const SVG_OPEN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+        const SVG_SPIN = '<svg class="spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>';
+        const BTN_DEFAULT = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg><span>Activate Door</span>';
+        const BTN_BUSY = '<svg class="spin" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg><span>Activating...</span>';
+
+        let toastTimer;
+
+        function showToast(msg, type) {{
+            clearTimeout(toastTimer);
+            const icon = type === 'ok'
+                ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
+                : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EF4444" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+            toastEl.innerHTML = icon + msg;
+            toastEl.className = 'toast visible ' + type;
+            toastTimer = setTimeout(() => {{ toastEl.className = 'toast ' + type; }}, 3500);
+        }}
+
+        async function updateStatus() {{
             try {{
-                const response = await fetch('/status');
-                if (response.ok) {{
-                    const data = await response.json();
-                    const isOpen = data.is_open;
-
-                    doorStatus.className = 'door-status ' + (isOpen ? 'open' : 'closed');
-
-                    if (isOpen) {{
-                        doorStatusText.innerHTML = '<span class="status-icon">🔓</span>Door is OPEN';
+                const r = await fetch('/status');
+                if (r.ok) {{
+                    const d = await r.json();
+                    if (d.is_open) {{
+                        sCard.className = 'status-card state-open';
+                        sIcon.innerHTML = SVG_OPEN;
+                        sBadge.textContent = 'Warning';
+                        sTitle.textContent = 'Door is Open';
+                        sHint.textContent = 'Tap to close the garage';
                     }} else {{
-                        doorStatusText.innerHTML = '<span class="status-icon">🔒</span>Door is CLOSED';
+                        sCard.className = 'status-card state-closed';
+                        sIcon.innerHTML = SVG_CLOSED;
+                        sBadge.textContent = 'Secured';
+                        sTitle.textContent = 'Door is Closed';
+                        sHint.textContent = 'Tap to open the garage';
                     }}
                 }} else {{
-                    doorStatus.className = 'door-status loading';
-                    doorStatusText.innerHTML = '<span class="status-icon">❌</span>Status unavailable';
+                    sCard.className = 'status-card state-loading';
+                    sIcon.innerHTML = SVG_SPIN;
+                    sBadge.textContent = 'Unavailable';
+                    sTitle.textContent = 'Status Error';
+                    sHint.textContent = 'Could not read sensor';
                 }}
-            }} catch (error) {{
-                doorStatus.className = 'door-status loading';
-                doorStatusText.innerHTML = '<span class="status-icon">❌</span>Connection error';
+            }} catch (e) {{
+                sCard.className = 'status-card state-loading';
+                sIcon.innerHTML = SVG_SPIN;
+                sBadge.textContent = 'Offline';
+                sTitle.textContent = 'No Connection';
+                sHint.textContent = 'Check your network';
             }}
         }}
 
-        // Update status on page load
-        updateDoorStatus();
+        updateStatus();
+        setInterval(updateStatus, 3000);
 
-        // Auto-refresh status every 3 seconds
-        setInterval(updateDoorStatus, 3000);
-
-        form.addEventListener('submit', async (e) => {{
+        tForm.addEventListener('submit', async (e) => {{
             e.preventDefault();
-
-            btn.disabled = true;
-            btn.textContent = 'Activating...';
-            statusMsg.style.display = 'none';
-
+            tBtn.disabled = true;
+            tBtn.innerHTML = BTN_BUSY;
             try {{
-                const formData = new FormData(form);
-                const response = await fetch('/trigger', {{
-                    method: 'POST',
-                    body: formData
-                }});
-
-                if (response.ok) {{
-                    statusMsg.textContent = '✅ Garage door activated successfully!';
-                    statusMsg.className = 'status-message success';
-                    statusMsg.style.display = 'block';
-
-                    // Immediately update door status
-                    setTimeout(() => {{
-                        updateDoorStatus();
-                    }}, 500);
-
-                    setTimeout(() => {{
-                        btn.disabled = false;
-                        btn.textContent = 'Activate Garage Door';
-                    }}, 2000);
+                const r = await fetch('/trigger', {{ method: 'POST', body: new FormData(tForm) }});
+                if (r.ok) {{
+                    showToast('Door activated', 'ok');
+                    setTimeout(updateStatus, 600);
                 }} else {{
-                    const data = await response.json();
-                    throw new Error(data.detail || 'Failed to trigger');
+                    const d = await r.json();
+                    showToast(d.detail || 'Failed to trigger', 'err');
                 }}
-            }} catch (error) {{
-                statusMsg.textContent = '❌ Error: ' + error.message;
-                statusMsg.className = 'status-message error';
-                statusMsg.style.display = 'block';
-
-                btn.disabled = false;
-                btn.textContent = 'Activate Garage Door';
+            }} catch (e) {{
+                showToast('Connection error', 'err');
+            }} finally {{
+                setTimeout(() => {{
+                    tBtn.disabled = false;
+                    tBtn.innerHTML = BTN_DEFAULT;
+                }}, 2000);
             }}
         }});
     </script>
