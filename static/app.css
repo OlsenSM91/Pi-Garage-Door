@@ -276,3 +276,4 @@ body.may5 { --accent: #ff5a5a; --accent-rgb: 255, 90, 90; }
     .egg-flash { animation: flash-out 3s ease forwards; text-shadow: 0 0 20px #ff2bd6; }
     .rabbit { animation: none; left: 50%; }
 }
+@media (max-width: 420px) { .page-settings .who { display: none; } }
