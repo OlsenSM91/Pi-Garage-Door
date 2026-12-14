@@ -41,6 +41,10 @@ class RecordingAlerter:
     def __init__(self):
         self.messages: list[str] = []
         self.calls: list[tuple[str, object, float]] = []  # (message, camera, delay)
+        self.closed = False
+
+    async def aclose(self, timeout: float = 5.0) -> None:
+        self.closed = True
 
     async def send(self, message: str, photo: bytes | None = None) -> None:
         self.messages.append(message)

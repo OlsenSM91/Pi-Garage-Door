@@ -55,6 +55,9 @@ class FakeCamera:
             raise self.error
         return self.frame
 
+    async def close(self):
+        pass
+
 
 class CapturingAlerter(Alerter):
     def __init__(self):
@@ -158,3 +161,45 @@ async def test_monitor_left_open_and_closed_alerts_get_photos(app, door, alerter
         await app_module.monitor_door(app)
     assert alerter.call("Left Open")[1] is camera
     assert alerter.call("Door Closed")[1] is camera
+
+
+async def test_shutdown_flushes_pending_delayed_alert_without_photo():
+    a, cam = CapturingAlerter(), FakeCamera()
+    a.fire("activated", camera=cam, delay=30)
+    await asyncio.sleep(0)
+    t0 = time.monotonic()
+    await a.aclose(timeout=2)
+    assert time.monotonic() - t0 < 1
+    assert a.sent and a.sent[0][:2] == ("activated", None) and cam.calls == []
+
+
+class RejectingClient(FakeClient):
+    posts: list = []
+
+    async def post(self, url, json=None, data=None, files=None):
+        RejectingClient.posts.append("multipart" if files else "json")
+
+        class R:
+            status_code = 413 if files else 204
+
+        return R()
+
+
+async def test_rejected_photo_post_falls_back_to_text(monkeypatch):
+    RejectingClient.posts = []
+    monkeypatch.setattr("alerts.httpx.AsyncClient", RejectingClient)
+    await Alerter("https://discord.invalid/w").send("door", photo=b"JPEG")
+    assert RejectingClient.posts == ["multipart", "json"]
+
+
+def test_activated_alert_states_press_time(authed_client, alerter, csrf):
+    authed_client.post("/trigger", data={"csrf_token": csrf})
+    assert "Pressed at:" in alerter.call("Activated")[0]
+
+
+def test_lifespan_closes_alerter(app, alerter):
+    from fastapi.testclient import TestClient
+
+    with TestClient(app):
+        pass
+    assert alerter.closed

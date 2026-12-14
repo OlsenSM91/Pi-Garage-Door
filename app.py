@@ -159,6 +159,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             yield
         finally:
             task.cancel()
+            await alerter.aclose()  # before the camera goes away: pending alerts go out text-only
             if camera is not None:
                 await camera.close()
 
@@ -483,7 +484,8 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             raise HTTPException(status_code=500, detail="Failed to trigger relay")
         alerter.fire(
             f"🚗 **Garage Door Activated**\nIP: `{ip}`\nUser: `{session.user.display_name}`\n"
-            f"Door was: `{'OPEN' if was_open else 'CLOSED'}`",
+            f"Door was: `{'OPEN' if was_open else 'CLOSED'}`\n"
+            f"Pressed at: `{datetime.now().strftime('%H:%M:%S')}`",
             camera=camera,
             delay=settings.alert_photo_delay,
         )
