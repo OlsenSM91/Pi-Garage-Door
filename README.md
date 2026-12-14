@@ -19,6 +19,7 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 - [Pin Connections](#-pin-connections)
 - [Software Installation](#-software-installation)
 - [Configuration](#-configuration)
+- [Operations (hardened Pi)](#-operations-hardened-pi)
 - [Deployment](#-deployment)
 - [Security Features](#-security-features)
 - [Door Monitoring](#-door-monitoring)
@@ -358,6 +359,60 @@ ABSOLUTE = timedelta(days=180)
 4. Select channel for notifications
 5. Copy webhook URL
 6. Add to `.env` file as `DISCORD_WEBHOOK_URL`
+
+---
+
+## 🛡️ Operations (hardened Pi)
+
+The Pi runs the app from `ops/` tooling rather than the manual setup described under
+[Deployment](#-deployment) (kept for reference). One-time setup from a source tree on the Pi:
+`sudo bash ops/install.sh`, then `sudo python3 ops/release.py --from <tree>`.
+
+### Layout
+| Path | What |
+|------|------|
+| `/opt/garage/releases/<timestamp>/` | code + its own `venv/` + `requirements.lock` (newest 3 kept) |
+| `/opt/garage/current` | symlink to the active release |
+| `/var/lib/garage/garage.db` | accounts, passkeys, sessions (owned by `garagedoor`) |
+| `/etc/garage/garage.env` | settings and secrets (`root:garagedoor`, 640) |
+
+The app runs as the unprivileged `garagedoor` user (groups `gpio`, `video`) in a sandboxed
+`garage-door.service` (`systemd-analyze security garage-door`).
+
+### Deploying code
+From the PC, in the repo: `ops/deploy.sh` (default ssh host `garagepi`). It deploys the committed
+`HEAD`: builds a new release on the Pi, runs the test suite there, switches `current`, restarts and
+health-checks `/healthz`, and switches back automatically if the app doesn't come up. Dependency
+versions stay pinned to the running release's `requirements.lock` unless `requirements*.txt` changed.
+Every outcome is posted to Discord.
+
+### Accounts
+`garage-manage list | add-user | set-password | remove-passkey | revoke-sessions ...`
+(wraps `manage.py` as `garagedoor` against `/var/lib/garage/garage.db`).
+
+### Automatic updates
+| When | What | Discord |
+|------|------|---------|
+| daily ~02:30 | `unattended-upgrades`: Debian + security + updates + Raspberry Pi archives | 📦 package list |
+| 03:30 (only if needed) | reboot | ✅ boot message once the app answers `/healthz` |
+| Sunday ~04:30 | `garage-pydeps-update`: newest Python packages within the `requirements.txt` limits, test-gated, auto-rollback | 🐍 changes, ⚠️ skipped, ❌ rolled back; ℹ️ major versions available (never auto-installed) |
+
+`systemctl list-timers` shows the schedule; `journalctl -u garage-pydeps-update` the last Python run.
+
+### Firewall
+nftables allows only SSH (22) and the app (3070) from `10.0.0.0/24`; IPv6 inbound TCP is closed.
+Rules live in `/etc/garage/nftables.conf`; to change them, edit that file and run
+`sudo garage-firewall-try` — it applies them and flushes them again after 120 s unless you run
+`sudo garage-firewall-try confirm` from a **new** SSH session (which also makes them load at boot).
+Emergency: on the Pi's own keyboard, `sudo nft flush ruleset` (and `sudo systemctl disable nftables`).
+
+### Rolling back by hand
+`ls /opt/garage/releases`, then
+`sudo ln -sfn /opt/garage/releases/<older> /opt/garage/current && sudo systemctl restart garage-door`.
+
+### Emergency access
+SSH from the home LAN (`PermitRootLogin no`; log in as your user and use sudo), or plug a monitor,
+keyboard and mouse into the Pi — the desktop is unchanged. VNC / Raspberry Pi Connect were removed.
 
 ---
 
