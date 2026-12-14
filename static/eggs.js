@@ -5,7 +5,8 @@
  *   May 4th / May 5th .................... lightsaber blue / Sith red accent (Star Wars)
  *   10 minutes idle ...................... "Shall we play a game?" (WarGames)
  *   DevTools console ..................... greeting for the curious
- * Dev/test hooks (harmless): ?rabbit=1 forces the rabbit, ?date=MM-DD fakes today's date.
+ * Dev/test hooks (cosmetic, this browser only): ?rabbit=1 forces the rabbit, ?date=MM-DD fakes
+ * today's date, ?idle=MS shortens the WarGames idle time.
  */
 (function () {
   'use strict';
@@ -139,7 +140,8 @@
   const prompt = document.getElementById('prompt');
   if (prompt) {
     let taps = 0, tapTimer = null, pressTimer = null, longPressed = false;
-    prompt.addEventListener('pointerdown', () => {
+    prompt.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       longPressed = false;
       clearTimeout(pressTimer);
       pressTimer = setTimeout(() => { longPressed = true; taps = 0; hackThePlanet(); }, 900);
@@ -168,6 +170,7 @@
       r.textContent = '\u{1F407}';
       r.setAttribute('aria-label', 'white rabbit');
       r.addEventListener('animationend', () => r.remove());
+      setTimeout(() => r.remove(), 10000); // reduced motion: no animationend
       r.addEventListener('click', () => { r.remove(); sayInFooter('Wake up, ' + name + '…', 6000); });
       lane.append(r);
     }, params.get('rabbit') === '1' ? 300 : 4000 + Math.random() * 16000);

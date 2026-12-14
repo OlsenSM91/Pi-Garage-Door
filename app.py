@@ -117,9 +117,11 @@ async def monitor_door(app: FastAPI) -> None:
         try:
             now = datetime.now()
             if door.is_open():
-                if open_since is None:
-                    open_since = app.state.open_since = now
+                # /status may have started the clock already (it sees the door more often)
+                if app.state.open_since is None:
+                    app.state.open_since = now
                     continue
+                open_since = app.state.open_since
                 minutes = int((now - open_since).total_seconds() / 60)
                 if last_alert is None and now - open_since >= ALERT_THRESHOLD:
                     await alerter.send_with_photo(
@@ -136,8 +138,8 @@ async def monitor_door(app: FastAPI) -> None:
                         camera,
                     )
                     last_alert = now
-            elif open_since is not None:
-                if last_alert is not None:
+            else:
+                if last_alert is not None and open_since is not None:
                     minutes = int((now - open_since).total_seconds() / 60)
                     await alerter.send_with_photo(
                         f"✅ **Garage Door Closed**\nWas open for: `{minutes} minutes`\n"
@@ -501,8 +503,13 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
     async def status(request: Request):
         require_session(request)
         is_open = door.is_open()
+        now = datetime.now()
+        if is_open and app.state.open_since is None:
+            app.state.open_since = now  # start the clock as soon as anyone sees it open
+        elif not is_open:  # monitor_door keeps its own copy for the "closed" alert
+            app.state.open_since = None
         since = app.state.open_since
-        open_minutes = int((datetime.now() - since).total_seconds() // 60) if is_open and since else None
+        open_minutes = int((now - since).total_seconds() // 60) if is_open and since else None
         return JSONResponse(
             {
                 "is_open": is_open,

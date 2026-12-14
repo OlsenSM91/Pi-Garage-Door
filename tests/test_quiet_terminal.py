@@ -14,10 +14,22 @@ def test_status_open_minutes_from_monitor_open_since(authed_client, door, app):
     assert authed_client.get("/status").json()["open_minutes"] == 20
 
 
-def test_status_open_minutes_unknown_until_monitor_sees_it(authed_client, door, app):
+def test_status_starts_open_clock_when_it_first_sees_open(authed_client, door, app):
     door.open = True
     app.state.open_since = None
-    assert authed_client.get("/status").json()["open_minutes"] is None
+    assert authed_client.get("/status").json()["open_minutes"] == 0
+    assert app.state.open_since is not None
+
+
+def test_status_clears_open_clock_when_closed(authed_client, door, app):
+    door.open = False
+    app.state.open_since = datetime.now() - timedelta(minutes=5)
+    authed_client.get("/status")
+    assert app.state.open_since is None
+
+
+def test_control_button_has_spoken_label(authed_client):
+    assert 'id="tBtn" class="btn-trigger" aria-label="Activate garage door"' in authed_client.get("/").text
 
 
 def test_hacker_handle_login_message(client):

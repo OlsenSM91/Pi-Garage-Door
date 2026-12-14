@@ -209,7 +209,6 @@
       btnLabel = label || '[ activate ]';
       if (!tBtn.disabled) tBtn.innerHTML = '<span>' + btnLabel + '</span>';
     }
-    const clock = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
     function openHint(minutes) {
       if (minutes == null) return 'door is open';
       if (minutes >= BAD_FEELING_MINUTES) return 'I have a bad feeling about this\u2026';
@@ -224,7 +223,7 @@
         const d = await r.json();
         if (window.gdCameraCheck) window.gdCameraCheck(d.camera_running);
         if (d.is_open) setState('state-open', 'warning', 'OPEN', openHint(d.open_minutes), '[ close ]');
-        else setState('state-closed', 'secured', 'CLOSED', 'sensor ok \u00b7 ' + clock(), '[ open ]');
+        else setState('state-closed', 'secured', 'CLOSED', 'sensor ok', '[ open ]');
       } catch (e) {
         setState('state-loading', 'offline', 'NO LINK', 'check your network');
       }

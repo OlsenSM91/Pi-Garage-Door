@@ -13,7 +13,7 @@ def _prompt(path: str = "~", command: str = "") -> str:
             f'{cmd}<span class="cursor" aria-hidden="true"></span></div>')
 
 
-FOOTER = '<footer><span id="footerMsg">system nominal</span><span id="rabbitLane" aria-hidden="true"></span></footer>'
+FOOTER = '<footer><span id="footerMsg">system nominal</span><span id="rabbitLane"></span></footer>'
 
 
 def _page(title: str, body_class: str, body: str, data: dict[str, str] | None = None) -> str:
@@ -116,7 +116,7 @@ def control_page(csrf_token: str, display_name: str, show_enroll: bool = False, 
     </div>
     <form id="tForm" action="/trigger" method="post">
       <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
-      <button type="submit" id="tBtn" class="btn-trigger"><span>[ activate ]</span></button>
+      <button type="submit" id="tBtn" class="btn-trigger" aria-label="Activate garage door"><span>[ activate ]</span></button>
     </form>
     <div class="camera" id="camPanel" role="img" aria-label="Live garage camera">
       <img id="camImg" alt="Live garage camera" hidden>

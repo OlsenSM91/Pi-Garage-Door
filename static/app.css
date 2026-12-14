@@ -10,8 +10,8 @@
     --amber: #f5b14c;
     --amber-rgb: 245, 177, 76;
     --text: #d7e3da;
-    --muted: #6b7d72;
-    --faint: #3f5247;
+    --muted: #7d9084;
+    --faint: #62776a;
     --border: #1b2a22;
     --red: #f07171;
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
@@ -40,6 +40,7 @@ a { color: var(--accent); }
 .prompt {
     color: var(--accent); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default;
+    touch-action: manipulation;
     text-shadow: 0 0 12px rgba(var(--accent-rgb), 0.25);
 }
 .cursor::after { content: '\258B'; margin-left: 2px; animation: blink 1.1s steps(1) infinite; }
