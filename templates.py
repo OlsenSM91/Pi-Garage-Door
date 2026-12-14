@@ -100,7 +100,7 @@ ENROLL_BANNER = """<div class="banner" id="enrollBanner">
 </div>"""
 
 
-def control_page(csrf_token: str, display_name: str, show_enroll: bool = False) -> str:
+def control_page(csrf_token: str, display_name: str, show_enroll: bool = False, rp_id: str = "") -> str:
     banner = ENROLL_BANNER if show_enroll else ""
     body = f"""{_topbar(display_name)}
 <main>
@@ -127,7 +127,7 @@ def control_page(csrf_token: str, display_name: str, show_enroll: bool = False) 
 </main>
 <div id="toast" class="toast" role="alert" aria-atomic="true" aria-live="polite"></div>
 <footer>Trusted on this device &nbsp;&middot;&nbsp; All actions monitored</footer>"""
-    return _page("Garage Control", "page-app page-control", body, {"csrf": csrf_token})
+    return _page("Garage Control", "page-app page-control", body, {"csrf": csrf_token, "rp-id": rp_id})
 
 
 def _fmt(ts: str | None) -> str:
@@ -152,6 +152,7 @@ def settings_page(
     passkeys_available: bool,
     rp_origin: str,
     device_label,
+    rp_id: str = "",
 ) -> str:
     csrf = escape(csrf_token)
     pk_items = []
@@ -212,4 +213,4 @@ def settings_page(
   </div>
 </main>
 <div id="toast" class="toast" role="alert" aria-atomic="true" aria-live="polite"></div>"""
-    return _page("Settings · Garage Control", "page-app page-settings", body, {"csrf": csrf_token})
+    return _page("Settings · Garage Control", "page-app page-settings", body, {"csrf": csrf_token, "rp-id": rp_id})

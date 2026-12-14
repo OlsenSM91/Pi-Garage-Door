@@ -348,7 +348,9 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             and is_https(request, trusted)
             and not passkeys.credential_ids(conn, session.user.id)
         )
-        return HTMLResponse(templates.control_page(session.csrf_token, session.user.display_name, show_enroll))
+        return HTMLResponse(templates.control_page(
+            session.csrf_token, session.user.display_name, show_enroll, settings.rp_id
+        ))
 
     # ---------- settings ----------
     def form_session(request: Request, csrf_token: str) -> Session:
@@ -374,6 +376,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             is_https(request, trusted),
             settings.rp_origin,
             passkeys.guess_device_label,
+            settings.rp_id,
         ))
 
     @app.post("/settings/passkeys/{cred_id}/rename")

@@ -154,3 +154,9 @@ def test_challenge_store_expires():
     cid = store.put(b"c", None)
     t[0] += timedelta(seconds=301)
     assert store.pop(cid) is None
+
+
+def test_app_pages_expose_rp_id_for_passkey_js(authed_client):
+    # static/app.js compares location.hostname to data-rp-id before offering passkeys
+    for path in ("/?enroll=1", "/settings"):
+        assert 'data-rp-id="garage.example.com"' in authed_client.get(path).text, path
