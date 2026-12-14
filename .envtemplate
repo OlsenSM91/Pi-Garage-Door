@@ -1,7 +1,22 @@
-# Discord Webhook Configuration
+# Discord Webhook Configuration (optional)
 DISCORD_WEBHOOK_URL="your_discord_webhook_url_here"
 
-# Web Application Security
-SECRET_KEY="generate-a-random-secret-key-here"
+# Passkeys (WebAuthn): the public hostname you open the app on. Never an IP.
+RP_ID="garage.example.com"
+RP_ORIGIN="https://garage.example.com"
+
+# Only these peers may set forwarding headers (CF-Connecting-IP, X-Forwarded-Proto...).
+# Set to the LAN IP of the machine running cloudflared / your reverse proxy.
+TRUSTED_PROXY_IPS="10.0.0.160"
+
+# First-run bootstrap: on an empty database this account is created once.
+# After that, manage users with: python manage.py --help
 USERNAME="admin"
 PASSWORD="admin"
+
+# Optional
+# DB_PATH="garage.db"
+# CAMERA_DEVICE="/dev/video0"
+# CAMERA_SIZE="1280x720"
+# CAMERA_FPS="10"
+# CAMERA_QUALITY="8"   # 2 (best) .. 31 (smallest); 0 = pass camera frames through unchanged

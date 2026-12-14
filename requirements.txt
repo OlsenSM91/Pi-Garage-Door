@@ -5,5 +5,5 @@ python-dotenv
 httpx
 slowapi
 rpi-lgpio
-itsdangerous
 python-multipart
+webauthn==3.0.1

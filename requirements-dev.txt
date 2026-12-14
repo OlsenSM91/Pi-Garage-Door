@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+starlette
+python-dotenv
+httpx
+slowapi
+python-multipart
+webauthn==3.0.1
+pytest
+pytest-asyncio
+cryptography
+cbor2
