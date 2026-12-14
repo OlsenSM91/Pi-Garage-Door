@@ -106,7 +106,7 @@ def check_csrf(session: Session, token: str | None) -> bool:
 
 async def monitor_door(app: FastAPI) -> None:
     """Alert on Discord when the door is left open too long."""
-    door, alerter = app.state.door, app.state.alerter
+    door, alerter, camera = app.state.door, app.state.alerter, app.state.camera
     open_since: datetime | None = None
     last_alert: datetime | None = None
     while True:
@@ -119,24 +119,27 @@ async def monitor_door(app: FastAPI) -> None:
                     continue
                 minutes = int((now - open_since).total_seconds() / 60)
                 if last_alert is None and now - open_since >= ALERT_THRESHOLD:
-                    await alerter.send(
+                    await alerter.send_with_photo(
                         f"⚠️ **Garage Door Left Open**\nDuration: `{minutes} minutes`\n"
-                        f"Opened at: `{open_since.strftime('%H:%M:%S')}`\nPlease check if this is intentional!"
+                        f"Opened at: `{open_since.strftime('%H:%M:%S')}`\nPlease check if this is intentional!",
+                        camera,
                     )
                     last_alert = now
                 elif last_alert is not None and now - last_alert >= REPEAT_ALERT_INTERVAL:
-                    await alerter.send(
+                    await alerter.send_with_photo(
                         f"🚨 **Garage Door STILL Open**\nDuration: `{minutes} minutes`\n"
                         f"Opened at: `{open_since.strftime('%H:%M:%S')}`\n"
-                        f"⚠️ Door has been open for over {minutes} minutes!"
+                        f"⚠️ Door has been open for over {minutes} minutes!",
+                        camera,
                     )
                     last_alert = now
             elif open_since is not None:
                 if last_alert is not None:
                     minutes = int((now - open_since).total_seconds() / 60)
-                    await alerter.send(
+                    await alerter.send_with_photo(
                         f"✅ **Garage Door Closed**\nWas open for: `{minutes} minutes`\n"
-                        f"Closed at: `{now.strftime('%H:%M:%S')}`"
+                        f"Closed at: `{now.strftime('%H:%M:%S')}`",
+                        camera,
                     )
                 open_since = None
                 last_alert = None
@@ -474,12 +477,15 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             await door.pulse(0.5)
         except Exception as e:
             alerter.fire(
-                f"❌ **Relay Trigger Failed**\nIP: `{ip}`\nUser: `{session.user.display_name}`\nError: {e}"
+                f"❌ **Relay Trigger Failed**\nIP: `{ip}`\nUser: `{session.user.display_name}`\nError: {e}",
+                camera=camera,
             )
             raise HTTPException(status_code=500, detail="Failed to trigger relay")
         alerter.fire(
             f"🚗 **Garage Door Activated**\nIP: `{ip}`\nUser: `{session.user.display_name}`\n"
-            f"Door was: `{'OPEN' if was_open else 'CLOSED'}`"
+            f"Door was: `{'OPEN' if was_open else 'CLOSED'}`",
+            camera=camera,
+            delay=settings.alert_photo_delay,
         )
         return {"status": "success", "message": "Garage door triggered"}
 

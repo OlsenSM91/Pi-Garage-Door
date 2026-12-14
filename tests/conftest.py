@@ -40,12 +40,22 @@ TUNNEL = {"X-Forwarded-Proto": "https", "CF-Connecting-IP": "203.0.113.5"}
 class RecordingAlerter:
     def __init__(self):
         self.messages: list[str] = []
+        self.calls: list[tuple[str, object, float]] = []  # (message, camera, delay)
 
-    async def send(self, message: str) -> None:
+    async def send(self, message: str, photo: bytes | None = None) -> None:
         self.messages.append(message)
+        self.calls.append((message, None, 0.0))
 
-    def fire(self, message: str) -> None:
+    async def send_with_photo(self, message: str, camera, delay: float = 0.0) -> None:
         self.messages.append(message)
+        self.calls.append((message, camera, delay))
+
+    def fire(self, message: str, camera=None, delay: float = 0.0) -> None:
+        self.messages.append(message)
+        self.calls.append((message, camera, delay))
+
+    def call(self, fragment: str):
+        return next(c for c in self.calls if fragment in c[0])
 
 
 @pytest.fixture

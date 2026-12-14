@@ -41,8 +41,21 @@ class Alerter:
         except Exception as e:  # never let alerting break a request
             print(f"Failed to send Discord alert: {e}")
 
-    def fire(self, message: str) -> None:
-        """Send in the background without awaiting."""
-        task = asyncio.get_running_loop().create_task(self.send(message))
+    async def send_with_photo(self, message: str, camera, delay: float = 0.0) -> None:
+        """Wait `delay` seconds, grab a camera frame and send; any camera trouble → text only."""
+        if delay:
+            await asyncio.sleep(delay)
+        photo = None
+        if camera is not None:
+            try:
+                photo = await camera.snapshot(timeout=3.0)
+            except Exception as e:  # the alert matters more than the picture
+                print(f"Alert photo failed: {e}")
+        await self.send(message, photo=photo)
+
+    def fire(self, message: str, camera=None, delay: float = 0.0) -> None:
+        """Send in the background without awaiting (with a camera photo if `camera` is given)."""
+        coro = self.send_with_photo(message, camera, delay) if camera is not None else self.send(message)
+        task = asyncio.get_running_loop().create_task(coro)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)

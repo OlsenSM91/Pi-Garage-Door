@@ -43,3 +43,118 @@ def test_alert_photo_delay_setting():
     base = {"RP_ID": "garage.example.com"}
     assert load_settings(base).alert_photo_delay == 15.0
     assert load_settings({**base, "ALERT_PHOTO_DELAY": "5"}).alert_photo_delay == 5.0
+
+
+class FakeCamera:
+    def __init__(self, frame=b"JPEG", error=None):
+        self.frame, self.error, self.calls = frame, error, []
+
+    async def snapshot(self, timeout=3.0):
+        self.calls.append((time.monotonic(), timeout))
+        if self.error:
+            raise self.error
+        return self.frame
+
+
+class CapturingAlerter(Alerter):
+    def __init__(self):
+        super().__init__("https://discord.invalid/w")
+        self.sent = []
+
+    async def send(self, message, photo=None):
+        self.sent.append((message, photo, time.monotonic()))
+
+
+async def test_door_alert_attaches_snapshot():
+    a, cam = CapturingAlerter(), FakeCamera()
+    await a.send_with_photo("closed", cam)
+    assert a.sent[0][:2] == ("closed", b"JPEG") and cam.calls[0][1] == 3.0
+
+
+async def test_door_alert_without_camera():
+    a = CapturingAlerter()
+    await a.send_with_photo("closed", None)
+    assert a.sent[0][:2] == ("closed", None)
+
+
+async def test_door_alert_camera_error_still_sends():
+    a = CapturingAlerter()
+    await a.send_with_photo("closed", FakeCamera(error=RuntimeError("ffmpeg died")))
+    assert a.sent[0][:2] == ("closed", None)
+
+
+async def test_door_alert_snapshot_none_still_sends():
+    a = CapturingAlerter()
+    await a.send_with_photo("closed", FakeCamera(frame=None))
+    assert a.sent[0][:2] == ("closed", None)
+
+
+async def test_door_alert_waits_delay():
+    a, cam = CapturingAlerter(), FakeCamera()
+    t0 = time.monotonic()
+    await a.send_with_photo("activated", cam, delay=0.2)
+    assert cam.calls[0][0] - t0 >= 0.19
+
+
+async def test_fire_with_camera_runs_in_background():
+    a, cam = CapturingAlerter(), FakeCamera()
+    a.fire("activated", camera=cam, delay=0.05)
+    assert a.sent == []  # returned immediately
+    await asyncio.sleep(0.2)
+    assert a.sent[0][:2] == ("activated", b"JPEG")
+
+
+@pytest.fixture
+def camera():
+    return FakeCamera()
+
+
+@pytest.fixture
+def settings(settings):
+    import dataclasses
+
+    return dataclasses.replace(settings, alert_photo_delay=7.5)
+
+
+def test_trigger_alert_gets_delayed_photo(authed_client, alerter, csrf, camera):
+    assert authed_client.post("/trigger", data={"csrf_token": csrf}).status_code == 200
+    msg, cam, delay = alerter.call("Activated")
+    assert cam is camera and delay == 7.5
+
+
+def test_relay_failure_alert_gets_immediate_photo(authed_client, alerter, csrf, camera, door):
+    async def broken(_):
+        raise RuntimeError("relay")
+
+    door.pulse = broken
+    assert authed_client.post("/trigger", data={"csrf_token": csrf}).status_code == 500
+    msg, cam, delay = alerter.call("Relay Trigger Failed")
+    assert cam is camera and delay == 0.0
+
+
+def test_login_alert_has_no_photo(authed_client, alerter):
+    msg, cam, delay = alerter.call("Password login")
+    assert cam is None
+
+
+async def test_monitor_left_open_and_closed_alerts_get_photos(app, door, alerter, camera, monkeypatch):
+    import datetime as dt
+
+    import app as app_module
+
+    door.open = True
+    ticks = {"n": 0}
+
+    async def fake_sleep(_):
+        ticks["n"] += 1
+        if ticks["n"] == 3:
+            door.open = False
+        if ticks["n"] > 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(app_module, "ALERT_THRESHOLD", dt.timedelta(0))
+    monkeypatch.setattr(app_module.asyncio, "sleep", fake_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await app_module.monitor_door(app)
+    assert alerter.call("Left Open")[1] is camera
+    assert alerter.call("Door Closed")[1] is camera
