@@ -13,6 +13,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 import db
+from alerts import sanitize
 from camera import BOUNDARY, multipart_stream
 import passkeys
 import templates
@@ -208,7 +209,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             count = lockout.record_failure(ip)
             if count >= LOCKOUT_THRESHOLD - 1:
                 alerter.fire(
-                    f"⚠️ **Multiple Failed Login Attempts**\nIP: `{ip}`\nUsername tried: `{username}`\n"
+                    f"⚠️ **Multiple Failed Login Attempts**\nIP: `{ip}`\nUsername tried: `{sanitize(username)}`\n"
                     f"Attempts: {count}/{LOCKOUT_THRESHOLD}\nNext failure = lockout"
                 )
             remaining = max(LOCKOUT_THRESHOLD - count, 0)

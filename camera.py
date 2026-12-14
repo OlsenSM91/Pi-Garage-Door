@@ -154,6 +154,13 @@ class CameraHub:
     async def _stop_process(self) -> None:
         proc, reader = self._proc, self._reader
         self._proc = None
+        self._reader = None
+        # Shielded: if the caller is cancelled mid-stop (e.g. a viewer arrives while
+        # the idle timer is stopping ffmpeg), the terminate -> kill sequence still finishes.
+        await asyncio.shield(self._terminate(proc, reader))
+
+    @staticmethod
+    async def _terminate(proc: "asyncio.subprocess.Process | None", reader: "asyncio.Task | None") -> None:
         if proc is not None and proc.returncode is None:
             with contextlib.suppress(ProcessLookupError):
                 proc.terminate()
@@ -167,7 +174,6 @@ class CameraHub:
             reader.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await reader
-        self._reader = None
 
     def _viewer_joined(self) -> None:
         self._viewers += 1
@@ -208,8 +214,9 @@ class CameraHub:
 
     async def snapshot(self, timeout: float = 3.0) -> bytes | None:
         async def first() -> bytes | None:
-            async for frame in self.frames():
-                return frame
+            async with contextlib.aclosing(self.frames()) as frames:
+                async for frame in frames:
+                    return frame
             return None
 
         try:

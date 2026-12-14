@@ -9,6 +9,10 @@ args = sys.argv[1:]
 if "--fail" in args:
     sys.stderr.write("fake ffmpeg: cannot open /dev/video0\n")
     sys.exit(1)
+if "--ignore-term" in args:
+    import signal
+
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 die_after = int(args[args.index("--die-after") + 1]) if "--die-after" in args else None
 out = sys.stdout.buffer
 n = 0
