@@ -43,10 +43,18 @@ def login_page(rp_id: str, error: str | None = None, username: str = "") -> str:
     <p>Sign in to continue</p>
   </div>
   {err}
+  <div id="pkSection" hidden>
+    <button type="button" class="btn btn-primary" id="pkBtn">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4"/><path d="m18 5 2 2"/><path d="m15 8 2 2"/></svg>
+      <span>Sign in with passkey</span>
+    </button>
+    <div class="divider">or</div>
+    <button type="button" class="btn btn-secondary" id="pwReveal">Use password instead</button>
+  </div>
   <form action="/login" method="post" id="pwForm">
     <div class="field">
       <label for="username">Username</label>
-      <input type="text" id="username" name="username" required autocomplete="username"
+      <input type="text" id="username" name="username" required autocomplete="username webauthn"
              autocapitalize="none" placeholder="Your username" value="{escape(username)}">
     </div>
     <div class="field">
@@ -60,7 +68,10 @@ def login_page(rp_id: str, error: str | None = None, username: str = "") -> str:
   </form>
   <div class="notice">{LOCK_SVG}<p>Rate limiting &amp; brute-force protection active. Max 5 failed attempts before 15-minute lockout.</p></div>
 </div>"""
-    return _page("Garage Control", "page-login", body, {"rp-id": rp_id})
+    data = {"rp-id": rp_id}
+    if error:
+        data["show-password"] = "1"
+    return _page("Garage Control", "page-login", body, data)
 
 
 def _topbar(display_name: str) -> str:
@@ -79,10 +90,22 @@ def _topbar(display_name: str) -> str:
 SPIN_SVG = """<svg class="spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>"""
 
 
-def control_page(csrf_token: str, display_name: str) -> str:
+ENROLL_BANNER = """<div class="banner" id="enrollBanner">
+  <h2>Trust this phone?</h2>
+  <p>Add a passkey so you never type a password here again. Next time, just use Face ID or your fingerprint.</p>
+  <div class="row">
+    <button type="button" class="btn btn-primary" id="enrollBtn">Add passkey</button>
+    <button type="button" class="btn btn-secondary" id="enrollDismiss">Not now</button>
+  </div>
+</div>"""
+
+
+def control_page(csrf_token: str, display_name: str, show_enroll: bool = False) -> str:
+    banner = ENROLL_BANNER if show_enroll else ""
     body = f"""{_topbar(display_name)}
 <main>
   <div class="stack">
+    {banner}
     <div id="sCard" class="status-card state-loading" role="status" aria-live="polite" aria-atomic="true">
       <div class="s-icon" id="sIcon">{SPIN_SVG}</div>
       <div class="s-info">

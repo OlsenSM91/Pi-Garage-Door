@@ -7,12 +7,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 import db
+import passkeys
 import templates
 from accounts import User, authenticate_password, migrate_from_env
 from config import Settings
@@ -204,9 +205,115 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
         return response
 
     def post_login_redirect(request: Request, user: User) -> str:
+        if is_https(request, trusted) and not passkeys.credential_ids(conn, user.id):
+            return "/?enroll=1"
         return "/"
 
-    app.state.post_login_redirect = post_login_redirect
+    # ---------- passkeys ----------
+    challenges = passkeys.ChallengeStore(clock)
+    app.state.challenges = challenges
+
+    def require_https(request: Request) -> None:
+        if not is_https(request, trusted):
+            raise HTTPException(status_code=400, detail=f"Passkeys need {settings.rp_origin}")
+
+    def require_csrf_header(request: Request, session: Session) -> None:
+        if not check_csrf(session, request.headers.get("x-csrf-token")):
+            alerter.fire(
+                f"🚫 **CSRF Attack Detected**\nIP: `{ip_of(request)}`\nUser: `{session.user.display_name}`"
+            )
+            raise HTTPException(status_code=403, detail="Invalid security token")
+
+    def options_response(request: Request, options_json: str, challenge: bytes, user_id: int | None) -> Response:
+        response = Response(content=options_json, media_type="application/json",
+                            headers={"Cache-Control": "no-store"})
+        response.set_cookie(
+            passkeys.CHALLENGE_COOKIE, challenges.put(challenge, user_id), max_age=300, path="/webauthn",
+            httponly=True, secure=True, samesite="strict",
+        )
+        return response
+
+    async def json_body(request: Request) -> dict:
+        try:
+            data = await request.json()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid request body")
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=400, detail="Invalid request body")
+        return data
+
+    @app.post("/webauthn/register/begin")
+    async def register_begin(request: Request):
+        require_https(request)
+        session = require_session(request)
+        require_csrf_header(request, session)
+        options_json, challenge = passkeys.registration_options(
+            settings, session.user, passkeys.credential_ids(conn, session.user.id)
+        )
+        return options_response(request, options_json, challenge, session.user.id)
+
+    @app.post("/webauthn/register/finish")
+    async def register_finish(request: Request):
+        require_https(request)
+        session = require_session(request)
+        require_csrf_header(request, session)
+        data = await json_body(request)
+        pending = challenges.pop(request.cookies.get(passkeys.CHALLENGE_COOKIE))
+        if pending is None or pending[1] != session.user.id:
+            raise HTTPException(status_code=400, detail="Registration expired. Please try again.")
+        credential = data.get("credential")
+        if not isinstance(credential, dict):
+            raise HTTPException(status_code=400, detail="Invalid request body")
+        try:
+            verified = passkeys.verify_registration(settings, credential, pending[0])
+        except passkeys.PasskeyError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        label = str(data.get("label") or "").strip() or passkeys.guess_device_label(
+            request.headers.get("user-agent", "")
+        )
+        transports = (credential.get("response") or {}).get("transports") or []
+        passkeys.add_credential(conn, session.user.id, verified, transports, label)
+        alerter.fire(
+            f"🔐 **Passkey added**\nUser: `{session.user.display_name}`\nDevice: `{label[:passkeys.LABEL_MAX]}`\n"
+            f"IP: `{ip_of(request)}`"
+        )
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(passkeys.CHALLENGE_COOKIE, path="/webauthn")
+        return response
+
+    @app.post("/webauthn/login/begin")
+    @limiter.limit("30/minute")
+    async def login_begin(request: Request):
+        require_https(request)
+        options_json, challenge = passkeys.authentication_options(settings)
+        return options_response(request, options_json, challenge, None)
+
+    @app.post("/webauthn/login/finish")
+    @limiter.limit("10/minute")
+    async def login_finish(request: Request):
+        require_https(request)
+        ip = ip_of(request)
+        if lockout.is_locked(ip):
+            raise HTTPException(status_code=429, detail="Too many failed attempts. Try again in 15 minutes.")
+        data = await json_body(request)
+        pending = challenges.pop(request.cookies.get(passkeys.CHALLENGE_COOKIE))
+        try:
+            if pending is None:
+                raise passkeys.PasskeyError("Sign-in expired. Please try again.")
+            user = passkeys.verify_authentication(settings, conn, data, pending[0])
+        except passkeys.PasskeyError as e:
+            count = lockout.record_failure(ip)
+            if count >= LOCKOUT_THRESHOLD - 1:
+                alerter.fire(
+                    f"⚠️ **Multiple Failed Passkey Sign-ins**\nIP: `{ip}`\n"
+                    f"Attempts: {count}/{LOCKOUT_THRESHOLD}\nNext failure = lockout"
+                )
+            raise HTTPException(status_code=401, detail=str(e))
+        lockout.clear(ip)
+        response = JSONResponse({"ok": True, "redirect": "/"})
+        response.delete_cookie(passkeys.CHALLENGE_COOKIE, path="/webauthn")
+        issue_session(request, response, user, "passkey")
+        return response
 
     @app.get("/logout")
     async def logout(request: Request):
@@ -222,7 +329,12 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
         session = current_session(request)
         if session is None:
             return RedirectResponse(url="/login", status_code=303)
-        return HTMLResponse(templates.control_page(session.csrf_token, session.user.display_name))
+        show_enroll = (
+            request.query_params.get("enroll") == "1"
+            and is_https(request, trusted)
+            and not passkeys.credential_ids(conn, session.user.id)
+        )
+        return HTMLResponse(templates.control_page(session.csrf_token, session.user.display_name, show_enroll))
 
     # ---------- door ----------
     @app.post("/trigger")
