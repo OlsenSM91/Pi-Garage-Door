@@ -1,0 +1,38 @@
+[Unit]
+Description=Garage door web app
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=garagedoor
+Group=garagedoor
+SupplementaryGroups=gpio video
+EnvironmentFile=/etc/garage/garage.env
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/var/lib/garage
+ExecStart=/opt/garage/current/venv/bin/python /opt/garage/current/main.py
+Restart=always
+RestartSec=5
+UMask=0077
+
+# Sandbox. GPIO (/dev/gpiochip*) and the camera (/dev/video*) are reached through
+# the gpio/video groups, so PrivateDevices/DeviceAllow are intentionally not used.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/garage
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

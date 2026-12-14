@@ -1,0 +1,11 @@
+[Unit]
+Description=Discord notice after boot (garage app health)
+Wants=network-online.target
+After=network-online.target garage-door.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/garage/current/ops/notify.py boot
+
+[Install]
+WantedBy=multi-user.target

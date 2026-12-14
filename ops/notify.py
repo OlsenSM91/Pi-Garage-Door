@@ -96,6 +96,7 @@ def main(argv=None, post=discord.post):
     o.add_argument("--log", default=UU_LOG)
     o.add_argument("--reboot-file", default=REBOOT_FILE)
     o.add_argument("--env", default=ENV_FILE)
+    o.add_argument("--max-age", type=float, default=3.0, help="hours; older logs are from a previous run")
     b = sub.add_parser("boot")
     b.add_argument("--health-url", default=HEALTH_URL)
     b.add_argument("--wait", type=float, default=120)
@@ -105,6 +106,8 @@ def main(argv=None, post=discord.post):
     url = discord.read_webhook(args.env)
     if args.cmd == "os-updates":
         try:
+            if time.time() - os.path.getmtime(args.log) > args.max_age * 3600:
+                return 0  # unattended-upgrades didn't run this time; don't repeat yesterday's report
             with open(args.log, encoding="utf-8", errors="replace") as f:
                 text = f.read()
         except OSError:

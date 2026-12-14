@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly garage app Python dependency update (test-gated, auto-rollback)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/garage/current/ops/release.py --from /opt/garage/current --upgrade-deps
+TimeoutStartSec=45min
+Nice=10

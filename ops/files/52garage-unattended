@@ -1,0 +1,16 @@
+// Garage Pi: install all Debian and Raspberry Pi updates, reboot at 03:30 when required.
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename}";
+        "origin=Debian,codename=${distro_codename}-security";
+        "origin=Debian,codename=${distro_codename}-updates";
+        "origin=Raspberry Pi Foundation,codename=${distro_codename}";
+};
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "03:30";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Dpkg::Options {
+        "--force-confdef";
+        "--force-confold";
+};

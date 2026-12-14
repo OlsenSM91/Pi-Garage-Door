@@ -1,0 +1,3 @@
+#!/bin/sh
+# Admin CLI for the installed garage app, e.g.: garage-manage list
+exec sudo -u garagedoor /opt/garage/current/venv/bin/python /opt/garage/current/manage.py --db /var/lib/garage/garage.db "$@"

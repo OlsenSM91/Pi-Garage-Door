@@ -20,6 +20,8 @@ from config import resolve_path
 import passkeys
 import sessions
 
+SYSTEM_ENV = "/etc/garage/garage.env"  # installed layout (see ops/install.sh)
+
 
 def _prompt_password(getpass, out) -> str | None:
     first = getpass("New password: ")
@@ -137,6 +139,8 @@ def main(argv: list[str], conn: sqlite3.Connection | None = None, getpass=_getpa
         from dotenv import load_dotenv
 
         load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+        if os.access(SYSTEM_ENV, os.R_OK):
+            load_dotenv(SYSTEM_ENV)
         path = args.db or os.getenv("DB_PATH") or "garage.db"
         conn = db.connect(resolve_path(path, os.path.dirname(os.path.abspath(__file__))))
     try:
