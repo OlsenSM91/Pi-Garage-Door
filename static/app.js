@@ -194,45 +194,53 @@
 
   // ---------- control page ----------
   if (body.classList.contains('page-control')) {
-    const SVG_CLOSED = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
-    const SVG_OPEN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
-    const SVG_SPIN = '<svg class="spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>';
+    const tForm = $('tForm');
+    const tBtn = $('tBtn');
+    const SVG_SPIN = '<svg class="spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#3f5247" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>';
+    const BAD_FEELING_MINUTES = 15; // same threshold as the Discord "left open" alert
+    let btnLabel = '[ activate ]';
 
-    function setState(cls, icon, badge, title, hint) {
+    function setState(cls, badge, title, hint, label) {
       $('sCard').className = 'status-card ' + cls;
-      $('sIcon').innerHTML = icon;
+      $('sIcon').innerHTML = cls === 'state-loading' ? SVG_SPIN : '';
       $('sBadge').textContent = badge;
       $('sTitle').textContent = title;
       $('sHint').textContent = hint;
+      btnLabel = label || '[ activate ]';
+      if (!tBtn.disabled) tBtn.innerHTML = '<span>' + btnLabel + '</span>';
+    }
+    const clock = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    function openHint(minutes) {
+      if (minutes == null) return 'door is open';
+      if (minutes >= BAD_FEELING_MINUTES) return 'I have a bad feeling about this\u2026';
+      return 'open ' + (minutes < 1 ? '< 1 min' : minutes + ' min');
     }
 
     async function updateStatus() {
       try {
         const r = await fetch('/status', { cache: 'no-store' });
         if (r.status === 401) { location.href = '/login'; return; }
-        if (!r.ok) { setState('state-loading', SVG_SPIN, 'Unavailable', 'Status Error', 'Could not read sensor'); return; }
+        if (!r.ok) { setState('state-loading', 'unavailable', 'ERR', 'could not read sensor'); return; }
         const d = await r.json();
         if (window.gdCameraCheck) window.gdCameraCheck(d.camera_running);
-        if (d.is_open) setState('state-open', SVG_OPEN, 'Warning', 'Door is Open', 'Tap to close the garage');
-        else setState('state-closed', SVG_CLOSED, 'Secured', 'Door is Closed', 'Tap to open the garage');
+        if (d.is_open) setState('state-open', 'warning', 'OPEN', openHint(d.open_minutes), '[ close ]');
+        else setState('state-closed', 'secured', 'CLOSED', 'sensor ok \u00b7 ' + clock(), '[ open ]');
       } catch (e) {
-        setState('state-loading', SVG_SPIN, 'Offline', 'No Connection', 'Check your network');
+        setState('state-loading', 'offline', 'NO LINK', 'check your network');
       }
     }
     updateStatus();
     setInterval(() => { if (document.visibilityState === 'visible') updateStatus(); }, 3000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateStatus(); });
 
-    const tForm = $('tForm');
-    const tBtn = $('tBtn');
     tForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       tBtn.disabled = true;
-      tBtn.innerHTML = '<span>Activating&hellip;</span>';
+      tBtn.innerHTML = '<span>[ &hellip; ]</span>';
       try {
         const r = await fetch('/trigger', { method: 'POST', body: new FormData(tForm) });
         if (r.status === 401) { location.href = '/login'; return; }
-        if (r.ok) { showToast('Door activated', 'ok'); setTimeout(updateStatus, 600); }
+        if (r.ok) { showToast('door activated', 'ok'); setTimeout(updateStatus, 600); }
         else {
           let msg = 'Failed to trigger';
           try { msg = (await r.json()).detail || msg; } catch (_) {}
@@ -241,7 +249,7 @@
       } catch (err) {
         showToast('Connection error', 'err');
       } finally {
-        setTimeout(() => { tBtn.disabled = false; tBtn.innerHTML = '<span>Activate Door</span>'; }, 2000);
+        setTimeout(() => { tBtn.disabled = false; tBtn.innerHTML = '<span>' + btnLabel + '</span>'; }, 2000);
       }
     });
   }
@@ -298,7 +306,7 @@
 
   function start() {
     clearTimeout(retryTimer);
-    setMsg(img.hidden ? 'Connecting to camera…' : '');
+    setMsg(img.hidden ? 'connecting to camera…' : '');
     img.src = '/camera/stream?t=' + Date.now();
   }
 
@@ -312,7 +320,7 @@
   img.addEventListener('error', () => {
     if (!img.getAttribute('src')) return;
     img.hidden = true;
-    setMsg('Camera unavailable — retrying…');
+    setMsg('camera unavailable — retrying…');
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => { if (document.visibilityState === 'visible') start(); }, 10000);
   });
@@ -328,7 +336,7 @@
     if (running !== false || img.hidden || document.visibilityState !== 'visible') return;
     stop();
     img.hidden = true;
-    setMsg('Camera unavailable — retrying…');
+    setMsg('camera unavailable — retrying…');
     retryTimer = setTimeout(start, 10000);
   };
   window.addEventListener('pagehide', stop);
