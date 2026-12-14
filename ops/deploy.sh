@@ -16,4 +16,4 @@ d=\$(mktemp -d)
 trap 'rm -rf \"\$d\"' EXIT
 tar -x -C \"\$d\"
 echo $SHA > \"\$d/.git-sha\"
-sudo /usr/bin/python3 \"\$d/ops/release.py\" --from \"\$d\""
+sudo /usr/bin/python3 -B \"\$d/ops/release.py\" --from \"\$d\""
