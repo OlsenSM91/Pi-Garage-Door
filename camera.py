@@ -75,7 +75,9 @@ class CameraHub:
         self._lock: asyncio.Lock | None = None
 
     @classmethod
-    def for_device(cls, device: str, size: str, fps: int, idle_timeout: float = 10.0) -> "CameraHub":
+    def for_device(
+        cls, device: str, size: str, fps: int, quality: int = 8, idle_timeout: float = 10.0
+    ) -> "CameraHub":
         try:
             out = subprocess.run(
                 ["v4l2-ctl", "--list-formats-ext", "-d", device],
@@ -87,9 +89,15 @@ class CameraHub:
         command = [
             "ffmpeg", "-hide_banner", "-loglevel", "error",
             "-f", "v4l2", "-input_format", "mjpeg", "-video_size", chosen, "-framerate", str(fps),
-            "-i", device, "-c:v", "copy", "-bsf:v", "mjpeg2jpeg", "-f", "mjpeg", "pipe:1",
+            "-i", device,
         ]
-        print(f"Camera: {device} at {chosen} @ {fps}fps")
+        if quality > 0:
+            # The C270's own JPEGs are ~115 KB at 720p; re-encoding roughly halves that.
+            command += ["-c:v", "mjpeg", "-q:v", str(quality)]
+        else:
+            command += ["-c:v", "copy", "-bsf:v", "mjpeg2jpeg"]  # add standard Huffman tables
+        command += ["-f", "mjpeg", "pipe:1"]
+        print(f"Camera: {device} at {chosen} @ {fps}fps, quality {quality or 'passthrough'}", flush=True)
         return cls(command, idle_timeout)
 
     @property

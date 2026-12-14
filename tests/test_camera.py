@@ -211,8 +211,13 @@ def test_status_reports_camera_running(app):
         assert c.get("/status").json()["camera_running"] is True
 
 
+def test_for_device_reencodes_at_quality_by_default():
+    cmd = CameraHub.for_device("/dev/nonexistent", "1280x720", 10).command
+    assert cmd[cmd.index("-c:v") + 1] == "mjpeg" and cmd[cmd.index("-q:v") + 1] == "8"
+
+
 def test_for_device_command_inserts_standard_huffman_tables():
-    hub = CameraHub.for_device("/dev/nonexistent", "1280x720", 10)
+    hub = CameraHub.for_device("/dev/nonexistent", "1280x720", 10, quality=0)
     cmd = hub.command
     assert cmd[cmd.index("-bsf:v") + 1] == "mjpeg2jpeg"
     assert cmd[cmd.index("-c:v") + 1] == "copy"

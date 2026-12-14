@@ -83,7 +83,8 @@ On first start with an empty database, the `.env` `USERNAME`/`PASSWORD` account 
 - Any USB (UVC) webcam with MJPEG output. Frames are passed through by `ffmpeg` without re-encoding (`sudo apt install ffmpeg v4l-utils`).
 - The stream runs only while someone is watching and stops ~10 s after the last viewer leaves; the page pauses it when the tab is hidden.
 - `GET /camera/stream` (MJPEG) and `GET /camera/snapshot` (JPEG) require a session and send `Cache-Control: private, no-store`.
-- Configure with `CAMERA_DEVICE`, `CAMERA_SIZE` (falls back to 640x480 if the size isn't offered as MJPEG), `CAMERA_FPS`.
+- Configure with `CAMERA_DEVICE`, `CAMERA_SIZE` (falls back to 640x480 if the size isn't offered as MJPEG), `CAMERA_FPS`, `CAMERA_QUALITY`.
+- Bandwidth: a Logitech C270 at 1280x720, 10 fps, quality 8 is roughly 4 Mbit/s while watching (~2 GB/hour). Lower `CAMERA_FPS` or use `CAMERA_SIZE=640x480` to save mobile data.
 
 ### Proxy trust
 Forwarding headers (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, ...) are honored **only** from `TRUSTED_PROXY_IPS` (the machine running `cloudflared`). Anyone else on the LAN is identified by their socket address and treated as plain HTTP.

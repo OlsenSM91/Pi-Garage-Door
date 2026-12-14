@@ -19,3 +19,4 @@ PASSWORD="admin"
 # CAMERA_DEVICE="/dev/video0"
 # CAMERA_SIZE="1280x720"
 # CAMERA_FPS="10"
+# CAMERA_QUALITY="8"   # 2 (best) .. 31 (smallest); 0 = pass camera frames through unchanged

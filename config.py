@@ -17,6 +17,7 @@ class Settings:
     camera_device: str = "/dev/video0"
     camera_size: str = "1280x720"
     camera_fps: int = 10
+    camera_quality: int = 8  # ffmpeg -q:v (2 best .. 31 smallest); 0 = pass camera JPEGs through
 
 
 def resolve_path(path: str, base: str) -> str:
@@ -48,4 +49,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         camera_device=_get(env, "CAMERA_DEVICE") or "/dev/video0",
         camera_size=_get(env, "CAMERA_SIZE") or "1280x720",
         camera_fps=int(_get(env, "CAMERA_FPS") or 10),
+        camera_quality=int(_get(env, "CAMERA_QUALITY") or 8),
     )

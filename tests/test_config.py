@@ -3,6 +3,11 @@ import pytest
 from config import load_settings
 
 
+def test_camera_quality_setting():
+    assert load_settings({"RP_ID": "x"}).camera_quality == 8
+    assert load_settings({"RP_ID": "x", "CAMERA_QUALITY": "0"}).camera_quality == 0
+
+
 def test_defaults():
     s = load_settings({"RP_ID": "garage.example.com", "RP_ORIGIN": "https://garage.example.com"})
     assert s.trusted_proxy_ips == frozenset({"10.0.0.160"})

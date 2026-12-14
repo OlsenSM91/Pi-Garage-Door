@@ -30,7 +30,9 @@ if os.getenv("CAMERA_FAKE") == "1":  # local development: synthetic frames
 elif os.getenv("GARAGE_FAKE_DOOR") == "1":
     camera = None
 else:
-    camera = CameraHub.for_device(settings.camera_device, settings.camera_size, settings.camera_fps)
+    camera = CameraHub.for_device(
+        settings.camera_device, settings.camera_size, settings.camera_fps, settings.camera_quality
+    )
 
 app = create_app(settings, door, camera, Alerter(settings.discord_webhook_url))
 
