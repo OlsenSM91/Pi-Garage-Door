@@ -7,12 +7,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 import db
+from camera import BOUNDARY, multipart_stream
 import passkeys
 import templates
 from accounts import User, authenticate_password, migrate_from_env
@@ -399,6 +400,39 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             f"🚪 **Signed out other devices ({count})**\nUser: `{session.user.display_name}`\nIP: `{ip_of(request)}`"
         )
         return RedirectResponse(url="/settings", status_code=303)
+
+    # ---------- camera ----------
+    NO_STORE = {"Cache-Control": "private, no-store"}
+
+    def camera_session(request: Request) -> Session:
+        session = current_session(request)
+        if session is None:
+            raise HTTPException(status_code=401, detail="Unauthorized", headers=NO_STORE)
+        return session
+
+    def camera_unavailable() -> JSONResponse:
+        return JSONResponse({"detail": "Camera unavailable"}, status_code=503, headers=NO_STORE)
+
+    @app.get("/camera/stream")
+    async def camera_stream(request: Request):
+        camera_session(request)
+        if camera is None:
+            return camera_unavailable()
+        return StreamingResponse(
+            multipart_stream(camera, request.is_disconnected),
+            media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
+            headers={**NO_STORE, "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/camera/snapshot")
+    async def camera_snapshot(request: Request):
+        camera_session(request)
+        if camera is None:
+            return camera_unavailable()
+        frame = await camera.snapshot()
+        if frame is None:
+            return camera_unavailable()
+        return Response(content=frame, media_type="image/jpeg", headers=NO_STORE)
 
     # ---------- door ----------
     @app.post("/trigger")

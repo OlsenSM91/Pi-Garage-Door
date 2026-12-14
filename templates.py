@@ -114,6 +114,11 @@ def control_page(csrf_token: str, display_name: str, show_enroll: bool = False) 
         <div class="s-hint" id="sHint">Please wait&hellip;</div>
       </div>
     </div>
+    <div class="camera" id="camPanel" role="img" aria-label="Live garage camera">
+      <img id="camImg" alt="Live garage camera" hidden>
+      <span class="cam-label">Live</span>
+      <div class="cam-msg" id="camMsg">Connecting to camera&hellip;</div>
+    </div>
     <form id="tForm" action="/trigger" method="post">
       <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
       <button type="submit" id="tBtn" class="btn btn-primary btn-trigger"><span>Activate Door</span></button>

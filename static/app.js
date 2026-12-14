@@ -280,3 +280,59 @@
     });
   }
 })();
+
+/* ---------- camera panel ---------- */
+(function () {
+  'use strict';
+  const panel = document.getElementById('camPanel');
+  if (!panel) return;
+  const img = document.getElementById('camImg');
+  const msg = document.getElementById('camMsg');
+  let retryTimer = null;
+
+  function setMsg(text) {
+    msg.textContent = text;
+    msg.hidden = !text;
+  }
+
+  function start() {
+    clearTimeout(retryTimer);
+    setMsg(img.hidden ? 'Connecting to camera…' : '');
+    img.src = '/camera/stream?t=' + Date.now();
+  }
+
+  function stop() {
+    clearTimeout(retryTimer);
+    // Dropping the src closes the HTTP connection so the Pi stops streaming.
+    img.removeAttribute('src');
+  }
+
+  img.addEventListener('load', () => { img.hidden = false; setMsg(''); });
+  img.addEventListener('error', () => {
+    if (!img.getAttribute('src')) return;
+    img.hidden = true;
+    setMsg('Camera unavailable — retrying…');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { if (document.visibilityState === 'visible') start(); }, 10000);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') start(); else stop();
+  });
+  window.addEventListener('pagehide', stop);
+
+  panel.addEventListener('click', () => {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else if (panel.requestFullscreen) {
+      panel.requestFullscreen().catch(() => {});
+    } else if (panel.webkitRequestFullscreen) {
+      panel.webkitRequestFullscreen();
+    } else if (img.webkitEnterFullscreen) {
+      img.webkitEnterFullscreen();
+    }
+  });
+
+  if (document.visibilityState === 'visible') start();
+})();
