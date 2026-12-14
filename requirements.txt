@@ -1,9 +1,11 @@
-fastapi
-uvicorn[standard]
-starlette
-python-dotenv
-httpx
-slowapi
-rpi-lgpio
-python-multipart
-webauthn==3.0.1
+# Runtime dependencies. Upper bounds stop the weekly self-update at the next
+# major version (or next 0.x minor where upstream treats minors as breaking).
+fastapi>=0.136,<1
+uvicorn[standard]>=0.46,<1
+starlette>=1.0,<2
+python-dotenv>=1.2,<2
+httpx>=0.28,<1
+slowapi>=0.1.9,<0.2
+python-multipart>=0.0.20,<0.1
+webauthn>=3.0.1,<4
+rpi-lgpio>=0.6,<1; platform_machine == "aarch64"

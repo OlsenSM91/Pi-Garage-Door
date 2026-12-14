@@ -1,12 +1,5 @@
-fastapi
-uvicorn[standard]
-starlette
-python-dotenv
-httpx
-slowapi
-python-multipart
-webauthn==3.0.1
-pytest
-pytest-asyncio
-cryptography
-cbor2
+-r requirements.txt
+pytest>=8,<10
+pytest-asyncio>=0.23,<2
+cryptography>=42,<100
+cbor2>=5,<7
