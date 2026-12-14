@@ -17,7 +17,7 @@ from camera import BOUNDARY, multipart_stream
 import passkeys
 import templates
 from accounts import User, authenticate_password, migrate_from_env
-from config import Settings
+from config import Settings, resolve_path
 from netutil import client_ip, is_https
 from sessions import (
     COOKIE,
@@ -32,6 +32,9 @@ from sessions import (
 )
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Open MJPEG streams never finish on their own; don't let them stall restarts.
+UVICORN_OPTIONS = {"host": "0.0.0.0", "port": 3070, "proxy_headers": False, "timeout_graceful_shutdown": 3}
 
 LOCKOUT_THRESHOLD = 5
 LOCKOUT_DURATION = timedelta(minutes=15)
@@ -133,7 +136,7 @@ async def monitor_door(app: FastAPI) -> None:
 
 
 def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], datetime] = utcnow) -> FastAPI:
-    conn = db.connect(settings.db_path)
+    conn = db.connect(resolve_path(settings.db_path, HERE))
     migrate_from_env(conn, settings.bootstrap_username, settings.bootstrap_password)
 
     @asynccontextmanager
@@ -419,7 +422,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
         if camera is None:
             return camera_unavailable()
         return StreamingResponse(
-            multipart_stream(camera, request.is_disconnected),
+            multipart_stream(camera, request.is_disconnected, lambda: current_session(request) is not None),
             media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
             headers={**NO_STORE, "X-Accel-Buffering": "no"},
         )
@@ -462,7 +465,11 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
         require_session(request)
         is_open = door.is_open()
         return JSONResponse(
-            {"is_open": is_open, "status": "open" if is_open else "closed"},
+            {
+                "is_open": is_open,
+                "status": "open" if is_open else "closed",
+                "camera_running": bool(camera is not None and camera.running),
+            },
             headers={"Cache-Control": "no-store"},
         )
 

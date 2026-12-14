@@ -180,3 +180,39 @@ class TestNoCamera:
     def test_snapshot_503_when_no_camera_configured(self, authed_client):
         assert authed_client.get("/camera/snapshot").status_code == 503
         assert authed_client.get("/camera/stream").status_code == 503
+
+
+async def test_multipart_stream_ends_when_session_revoked():
+    hub = CameraHub(FAKE, idle_timeout=0.2)
+    checks = {"n": 0}
+
+    async def never_disconnected():
+        return False
+
+    def authorized():
+        checks["n"] += 1
+        return checks["n"] < 3
+
+    parts = []
+    async def consume():
+        async for p in multipart_stream(hub, never_disconnected, authorized=authorized, recheck_every=0):
+            parts.append(p)
+
+    await asyncio.wait_for(consume(), 10)
+    assert 1 <= len(parts) <= 3
+    await hub.close()
+
+
+def test_status_reports_camera_running(app):
+    with TestClient(app, base_url=ORIGIN, client=("10.0.0.160", 50000), headers=TUNNEL) as c:
+        login(c)
+        assert c.get("/status").json()["camera_running"] is False
+        assert c.get("/camera/snapshot").status_code == 200
+        assert c.get("/status").json()["camera_running"] is True
+
+
+def test_for_device_command_inserts_standard_huffman_tables():
+    hub = CameraHub.for_device("/dev/nonexistent", "1280x720", 10)
+    cmd = hub.command
+    assert cmd[cmd.index("-bsf:v") + 1] == "mjpeg2jpeg"
+    assert cmd[cmd.index("-c:v") + 1] == "copy"

@@ -90,3 +90,10 @@ def test_logout_revokes_session(authed_client):
 
 def test_static_js_served(client):
     assert client.get("/static/app.js").status_code == 200
+
+
+def test_uvicorn_shuts_down_promptly_with_open_streams():
+    from app import UVICORN_OPTIONS
+
+    assert UVICORN_OPTIONS["timeout_graceful_shutdown"] <= 5
+    assert UVICORN_OPTIONS["proxy_headers"] is False and UVICORN_OPTIONS["port"] == 3070

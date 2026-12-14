@@ -57,3 +57,13 @@ def test_tunnel_http_not_https():
 
 def test_direct_lan_http():
     assert is_https(req("10.0.0.55", {}), T) is False
+
+
+def test_forged_cf_ipv6_ignored_when_cf_ip_is_real_ipv4():
+    r = req("10.0.0.160", {"CF-Connecting-IP": "203.0.113.9", "CF-Connecting-IPv6": "2001:db8::bad"})
+    assert client_ip(r, T) == "203.0.113.9"
+
+
+def test_cf_ipv6_used_only_with_pseudo_ipv4():
+    r = req("10.0.0.160", {"CF-Connecting-IP": "250.1.2.3", "CF-Connecting-IPv6": "2001:db8::7"})
+    assert client_ip(r, T) == "2001:db8::7"

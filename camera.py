@@ -87,7 +87,7 @@ class CameraHub:
         command = [
             "ffmpeg", "-hide_banner", "-loglevel", "error",
             "-f", "v4l2", "-input_format", "mjpeg", "-video_size", chosen, "-framerate", str(fps),
-            "-i", device, "-c:v", "copy", "-f", "mjpeg", "pipe:1",
+            "-i", device, "-c:v", "copy", "-bsf:v", "mjpeg2jpeg", "-f", "mjpeg", "pipe:1",
         ]
         print(f"Camera: {device} at {chosen} @ {fps}fps")
         return cls(command, idle_timeout)
@@ -217,12 +217,25 @@ class CameraHub:
             await self._stop_process()
 
 
-async def multipart_stream(hub: CameraHub, is_disconnected: Callable[[], Awaitable[bool]]) -> AsyncIterator[bytes]:
+async def multipart_stream(
+    hub: CameraHub,
+    is_disconnected: Callable[[], Awaitable[bool]],
+    authorized: Callable[[], bool] | None = None,
+    recheck_every: float = 30.0,
+) -> AsyncIterator[bytes]:
+    """Yield multipart parts. `authorized` is re-checked every `recheck_every`
+    seconds so a revoked or expired session stops receiving frames."""
+    loop = asyncio.get_running_loop()
+    next_check = loop.time() + recheck_every
     frames = hub.frames()
     try:
         async for frame in frames:
             if await is_disconnected():
                 break
+            if authorized is not None and loop.time() >= next_check:
+                if not authorized():
+                    break
+                next_check = loop.time() + recheck_every
             yield (
                 f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(frame)}\r\n\r\n".encode()
                 + frame + b"\r\n"

@@ -16,6 +16,7 @@ import sys
 
 import accounts
 import db
+from config import resolve_path
 import passkeys
 import sessions
 
@@ -137,8 +138,7 @@ def main(argv: list[str], conn: sqlite3.Connection | None = None, getpass=_getpa
 
         load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
         path = args.db or os.getenv("DB_PATH") or "garage.db"
-        here = os.path.dirname(os.path.abspath(__file__))
-        conn = db.connect(path if os.path.isabs(path) else os.path.join(here, path))
+        conn = db.connect(resolve_path(path, os.path.dirname(os.path.abspath(__file__))))
     try:
         return run(args, conn, getpass, out)
     finally:

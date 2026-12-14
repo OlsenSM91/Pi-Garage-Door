@@ -28,6 +28,13 @@ def _is_ipv6(ip: str) -> bool:
         return False
 
 
+def _is_pseudo_ipv4(ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip) in ipaddress.ip_network("240.0.0.0/4")
+    except ValueError:
+        return False
+
+
 def _best_from_list(value: str) -> str | None:
     ips = [ip.strip() for ip in value.split(",") if ip.strip()]
     for ip in ips:
@@ -49,7 +56,10 @@ def client_ip(request: Request, trusted: frozenset[str]) -> str:
     if peer not in trusted:
         return peer
     h = request.headers
-    if h.get("cf-connecting-ipv6"):
+    cf_ip = (h.get("cf-connecting-ip") or "").strip()
+    # Cloudflare's IPv6 header is only meaningful when CF-Connecting-IP carries a
+    # pseudo-IPv4 (240.0.0.0/4). Otherwise it may be client-supplied: ignore it.
+    if h.get("cf-connecting-ipv6") and (not cf_ip or _is_pseudo_ipv4(cf_ip)):
         return _simplify(h["cf-connecting-ipv6"].strip())
     for name in ("cf-connecting-ip", "x-forwarded-for", "x-real-ip"):
         if h.get(name):

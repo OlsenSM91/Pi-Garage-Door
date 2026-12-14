@@ -26,3 +26,25 @@ def test_origin_defaults_from_rp_id():
 def test_bootstrap_credentials_from_env():
     s = load_settings({"RP_ID": "x", "USERNAME": "wife", "PASSWORD": "pw"})
     assert (s.bootstrap_username, s.bootstrap_password) == ("wife", "pw")
+
+
+def test_relative_db_path_resolved_against_base(tmp_path):
+    from config import resolve_path
+
+    assert resolve_path("garage.db", str(tmp_path)) == str(tmp_path / "garage.db")
+    assert resolve_path(str(tmp_path / "x.db"), "/elsewhere") == str(tmp_path / "x.db")
+
+
+def test_app_opens_relative_db_next_to_app(monkeypatch, tmp_path):
+    import os
+
+    import app as app_module
+    from config import Settings
+    from door import FakeDoor
+
+    (tmp_path / "static").mkdir()
+    monkeypatch.setattr(app_module, "HERE", str(tmp_path))
+    monkeypatch.chdir(tmp_path.parent)
+    s = Settings(rp_id="x", rp_origin="https://x", trusted_proxy_ips=frozenset(), db_path="rel.db")
+    app_module.create_app(s, FakeDoor(), None, None).state.conn.close()
+    assert os.path.exists(tmp_path / "rel.db")

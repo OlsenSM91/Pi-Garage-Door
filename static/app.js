@@ -212,6 +212,7 @@
         if (r.status === 401) { location.href = '/login'; return; }
         if (!r.ok) { setState('state-loading', SVG_SPIN, 'Unavailable', 'Status Error', 'Could not read sensor'); return; }
         const d = await r.json();
+        if (window.gdCameraCheck) window.gdCameraCheck(d.camera_running);
         if (d.is_open) setState('state-open', SVG_OPEN, 'Warning', 'Door is Open', 'Tap to close the garage');
         else setState('state-closed', SVG_CLOSED, 'Secured', 'Door is Closed', 'Tap to open the garage');
       } catch (e) {
@@ -319,6 +320,17 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') start(); else stop();
   });
+
+  // A stream that ends cleanly (camera unplugged, ffmpeg crashed) fires no
+  // 'error' event and would leave the last frame up under "Live". The status
+  // poll tells us the camera stopped; show that and retry.
+  window.gdCameraCheck = (running) => {
+    if (running !== false || img.hidden || document.visibilityState !== 'visible') return;
+    stop();
+    img.hidden = true;
+    setMsg('Camera unavailable — retrying…');
+    retryTimer = setTimeout(start, 10000);
+  };
   window.addEventListener('pagehide', stop);
 
   panel.addEventListener('click', () => {

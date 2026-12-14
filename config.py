@@ -1,4 +1,5 @@
 """Application settings loaded from environment variables (.env)."""
+import os
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -16,6 +17,11 @@ class Settings:
     camera_device: str = "/dev/video0"
     camera_size: str = "1280x720"
     camera_fps: int = 10
+
+
+def resolve_path(path: str, base: str) -> str:
+    """Relative paths are anchored at `base` (the app directory), not the cwd."""
+    return path if os.path.isabs(path) else os.path.join(base, path)
 
 
 def _get(env: Mapping[str, str], key: str) -> str | None:

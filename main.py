@@ -10,7 +10,7 @@ import uvicorn
 from dotenv import load_dotenv
 
 from alerts import Alerter
-from app import create_app
+from app import UVICORN_OPTIONS, create_app
 from camera import CameraHub
 from config import load_settings
 from door import FakeDoor, GpioDoor
@@ -35,4 +35,4 @@ else:
 app = create_app(settings, door, camera, Alerter(settings.discord_webhook_url))
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=3070, proxy_headers=False)
+    uvicorn.run(app, **UVICORN_OPTIONS)
