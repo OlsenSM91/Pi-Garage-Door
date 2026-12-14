@@ -1,0 +1,10 @@
+2026-12-13 06:21:02,101 INFO Starting unattended upgrades script
+2026-12-13 06:21:02,102 INFO Allowed origins are: origin=Debian,codename=trixie
+2026-12-13 06:21:09,330 INFO Packages that will be upgraded: curl libcurl4t64
+2026-12-13 06:21:30,551 INFO All upgrades installed
+2026-12-14 02:34:11,005 INFO Starting unattended upgrades script
+2026-12-14 02:34:11,006 INFO Allowed origins are: origin=Debian,codename=trixie, origin=Raspberry Pi Foundation,codename=trixie
+2026-12-14 02:34:11,006 INFO Initial blacklist: 
+2026-12-14 02:34:18,920 INFO Packages that will be upgraded: libc6 linux-image-rpi-2712 openssl
+2026-12-14 02:34:18,921 INFO Writing dpkg log to /var/log/unattended-upgrades/unattended-upgrades-dpkg.log
+2026-12-14 02:35:40,117 INFO All upgrades installed

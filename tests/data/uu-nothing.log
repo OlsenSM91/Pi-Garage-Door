@@ -1,0 +1,3 @@
+2026-12-14 02:34:11,005 INFO Starting unattended upgrades script
+2026-12-14 02:34:11,006 INFO Allowed origins are: origin=Debian,codename=trixie
+2026-12-14 02:34:15,442 INFO No packages found that can be upgraded unattended and no pending auto-removals

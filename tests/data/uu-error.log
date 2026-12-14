@@ -1,0 +1,4 @@
+2026-12-14 02:34:11,005 INFO Starting unattended upgrades script
+2026-12-14 02:34:18,920 INFO Packages that will be upgraded: openssl
+2026-12-14 02:35:40,117 ERROR Installing the upgrades failed!
+2026-12-14 02:35:40,118 ERROR error message: installArchives() failed
