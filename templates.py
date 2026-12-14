@@ -123,3 +123,88 @@ def control_page(csrf_token: str, display_name: str, show_enroll: bool = False) 
 <div id="toast" class="toast" role="alert" aria-atomic="true" aria-live="polite"></div>
 <footer>Trusted on this device &nbsp;&middot;&nbsp; All actions monitored</footer>"""
     return _page("Garage Control", "page-app page-control", body, {"csrf": csrf_token})
+
+
+def _fmt(ts: str | None) -> str:
+    if not ts:
+        return "never"
+    from datetime import datetime
+
+    try:
+        dt = datetime.fromisoformat(ts).astimezone()
+    except ValueError:
+        return ts
+    hour = dt.hour % 12 or 12
+    return f"{dt:%b} {dt.day}, {dt.year} {hour}:{dt:%M} {'AM' if dt.hour < 12 else 'PM'}"
+
+
+def settings_page(
+    csrf_token: str,
+    display_name: str,
+    credentials: list,
+    sessions: list,
+    current_session_id: int,
+    passkeys_available: bool,
+    rp_origin: str,
+    device_label,
+) -> str:
+    csrf = escape(csrf_token)
+    pk_items = []
+    for c in credentials:
+        pk_items.append(f"""<div class="item">
+  <div class="meta">
+    <div class="name">{escape(c["label"])}</div>
+    <div class="detail">Added {escape(_fmt(c["created_at"]))} &middot; Last used {escape(_fmt(c["last_used_at"]))}</div>
+    <form method="post" action="/settings/passkeys/{c["id"]}/rename" class="rename" hidden>
+      <input type="hidden" name="csrf_token" value="{csrf}">
+      <input type="text" name="label" maxlength="60" value="{escape(c["label"])}" aria-label="Passkey name">
+      <button class="btn-chip" type="submit">Save</button>
+    </form>
+  </div>
+  <button type="button" class="btn-chip js-rename">Rename</button>
+  <form method="post" action="/settings/passkeys/{c["id"]}/delete" class="js-confirm" data-confirm="Remove this passkey? That device will need your password next time.">
+    <input type="hidden" name="csrf_token" value="{csrf}">
+    <button class="btn-chip danger" type="submit">Remove</button>
+  </form>
+</div>""")
+    pk_html = "".join(pk_items) or '<div class="empty">No passkeys yet.</div>'
+    if passkeys_available:
+        add = '<button type="button" class="btn btn-primary" id="addPasskey">Add a passkey on this device</button>'
+    else:
+        add = (f'<div class="empty">Passkeys only work at <a href="{escape(rp_origin)}">{escape(rp_origin)}</a>, '
+               f"not on this local address.</div>")
+
+    sess_items = []
+    for s in sessions:
+        this = s["id"] == current_session_id
+        tag = '<span class="pill">This device</span>' if this else ""
+        sess_items.append(f"""<div class="item"><div class="meta">
+  <div class="name">{escape(device_label(s["user_agent"]))}{tag}</div>
+  <div class="detail">Signed in with {escape(s["auth_method"])} &middot; Last active {escape(_fmt(s["last_seen_at"]))} &middot; {escape(s["ip"])}</div>
+</div></div>""")
+    others = len(sessions) > 1
+    revoke = (f"""<form method="post" action="/settings/sessions/revoke-others" class="js-confirm" data-confirm="Sign out every other device?">
+  <input type="hidden" name="csrf_token" value="{csrf}">
+  <button class="btn btn-secondary" type="submit">Sign out other devices</button>
+</form>""" if others else "")
+
+    body = f"""{_topbar(display_name)}
+<main>
+  <div class="stack">
+    <a href="/" class="btn-chip" style="align-self:flex-start">&larr; Back</a>
+    <section class="panel">
+      <h2>Passkeys</h2>
+      <p class="sub">Sign in with Face ID, fingerprint, or your screen lock. Passkeys sync to your other devices through iCloud Keychain or Google Password Manager.</p>
+      {pk_html}
+      <div style="margin-top:12px">{add}</div>
+    </section>
+    <section class="panel">
+      <h2>Signed-in devices</h2>
+      <p class="sub">Devices stay trusted for 30 days after their last use (180 days at most).</p>
+      {"".join(sess_items)}
+      <div style="margin-top:12px">{revoke}</div>
+    </section>
+  </div>
+</main>
+<div id="toast" class="toast" role="alert" aria-atomic="true" aria-live="polite"></div>"""
+    return _page("Settings · Garage Control", "page-app page-settings", body, {"csrf": csrf_token})

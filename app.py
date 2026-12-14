@@ -18,7 +18,17 @@ import templates
 from accounts import User, authenticate_password, migrate_from_env
 from config import Settings
 from netutil import client_ip, is_https
-from sessions import COOKIE, Session, clear_cookie, create_session, lookup_session, revoke, set_cookie
+from sessions import (
+    COOKIE,
+    Session,
+    clear_cookie,
+    create_session,
+    list_sessions,
+    lookup_session,
+    revoke,
+    revoke_others,
+    set_cookie,
+)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -335,6 +345,60 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             and not passkeys.credential_ids(conn, session.user.id)
         )
         return HTMLResponse(templates.control_page(session.csrf_token, session.user.display_name, show_enroll))
+
+    # ---------- settings ----------
+    def form_session(request: Request, csrf_token: str) -> Session:
+        session = require_session(request)
+        if not check_csrf(session, csrf_token):
+            alerter.fire(
+                f"🚫 **CSRF Attack Detected**\nIP: `{ip_of(request)}`\nUser: `{session.user.display_name}`"
+            )
+            raise HTTPException(status_code=403, detail="Invalid security token")
+        return session
+
+    @app.get("/settings", response_class=HTMLResponse)
+    async def settings_page(request: Request):
+        session = current_session(request)
+        if session is None:
+            return RedirectResponse(url="/login", status_code=303)
+        return HTMLResponse(templates.settings_page(
+            session.csrf_token,
+            session.user.display_name,
+            passkeys.list_credentials(conn, session.user.id),
+            list_sessions(conn, session.user.id),
+            session.id,
+            is_https(request, trusted),
+            settings.rp_origin,
+            passkeys.guess_device_label,
+        ))
+
+    @app.post("/settings/passkeys/{cred_id}/rename")
+    async def rename_passkey(request: Request, cred_id: int, csrf_token: str = Form(""), label: str = Form("")):
+        session = form_session(request, csrf_token)
+        if not passkeys.rename_credential(conn, session.user.id, cred_id, label):
+            raise HTTPException(status_code=404, detail="Passkey not found")
+        return RedirectResponse(url="/settings", status_code=303)
+
+    @app.post("/settings/passkeys/{cred_id}/delete")
+    async def delete_passkey(request: Request, cred_id: int, csrf_token: str = Form("")):
+        session = form_session(request, csrf_token)
+        cred = passkeys.get_credential(conn, cred_id)
+        if cred is None or not passkeys.delete_credential(conn, session.user.id, cred_id):
+            raise HTTPException(status_code=404, detail="Passkey not found")
+        alerter.fire(
+            f"🗑️ **Passkey removed**\nUser: `{session.user.display_name}`\nDevice: `{cred['label']}`\n"
+            f"IP: `{ip_of(request)}`"
+        )
+        return RedirectResponse(url="/settings", status_code=303)
+
+    @app.post("/settings/sessions/revoke-others")
+    async def revoke_other_sessions(request: Request, csrf_token: str = Form("")):
+        session = form_session(request, csrf_token)
+        count = revoke_others(conn, session.user.id, session.id)
+        alerter.fire(
+            f"🚪 **Signed out other devices ({count})**\nUser: `{session.user.display_name}`\nIP: `{ip_of(request)}`"
+        )
+        return RedirectResponse(url="/settings", status_code=303)
 
     # ---------- door ----------
     @app.post("/trigger")

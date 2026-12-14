@@ -245,3 +245,38 @@
     });
   }
 })();
+
+/* ---------- settings page ---------- */
+(function () {
+  'use strict';
+  if (!document.body.classList.contains('page-settings')) return;
+  document.querySelectorAll('form.js-confirm').forEach((f) => {
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); });
+  });
+  document.querySelectorAll('.js-rename').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const form = btn.closest('.item').querySelector('form.rename');
+      form.hidden = !form.hidden;
+      if (!form.hidden) form.querySelector('input[name=label]').focus();
+    });
+  });
+  const add = document.getElementById('addPasskey');
+  if (add) {
+    add.addEventListener('click', async () => {
+      add.disabled = true;
+      try {
+        await window.gdRegisterPasskey('');
+        location.reload();
+      } catch (e) {
+        const cancelled = e && (e.name === 'NotAllowedError' || e.name === 'AbortError');
+        if (!cancelled) {
+          const msg = e && e.name === 'InvalidStateError'
+            ? 'This device already has a passkey for this account.'
+            : ((e && e.message) || 'Could not add passkey');
+          window.gdToast(msg, 'err');
+        }
+        add.disabled = false;
+      }
+    });
+  }
+})();
