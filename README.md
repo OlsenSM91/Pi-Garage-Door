@@ -14,6 +14,7 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 ## 📋 Table of Contents
 
 - [Features](#-features)
+- [Passkeys, Accounts & Camera](#-passkeys-accounts--camera)
 - [Hardware Requirements](#-hardware-requirements)
 - [Pin Connections](#-pin-connections)
 - [Software Installation](#-software-installation)
@@ -35,7 +36,10 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 - ✅ **Web-based Control** - Open/close garage door from any device
 - 📊 **Real-time Status** - Live door open/closed indicator with auto-refresh
 - 🔔 **Smart Monitoring** - Alerts if door left open for 15+ minutes
-- 🔒 **Enterprise Security** - Brute-force protection, CSRF tokens, session management
+- 🔑 **Passkeys** - Sign in with Face ID / fingerprint; phones stay trusted for 30 days after last use
+- 👥 **Per-person accounts** - Discord alerts name who opened the door
+- 📷 **Live Camera** - USB webcam stream, visible only when signed in
+- 🔒 **Enterprise Security** - Brute-force protection, CSRF tokens, server-side sessions
 - 🌐 **CloudFlare Tunnel** - Secure remote access via HTTPS
 - 📱 **Discord Integration** - Real-time security and status notifications
 - 🎨 **Modern UI** - Responsive design with animated status indicators
@@ -44,10 +48,52 @@ A secure, feature-rich web-based garage door controller running on Raspberry Pi 
 ### Security Features
 - 🛡️ **Rate Limiting** - 5 login attempts/min, 10 door activations/min
 - 🚫 **Account Lockout** - 5 failed attempts = 15-minute IP ban
-- 🔐 **Session Security** - 30-minute timeout, CSRF protection
+- 🔐 **Session Security** - Revocable server-side sessions (30-day sliding, 180-day max), CSRF protection
 - 📝 **Audit Logging** - All actions logged to Discord
 - 🌍 **Real IP Detection** - CloudFlare header support (IPv4 preferred)
 - 🔑 **Environment Variables** - Secure credential storage
+
+---
+
+## 🔑 Passkeys, Accounts & Camera
+
+### How sign-in works
+- **Passkeys (recommended):** open `https://<your RP_ID>`, tap **Sign in with passkey**, confirm with Face ID / fingerprint. Passkeys sync via iCloud Keychain or Google Password Manager.
+- **Trusted devices:** a sign-in lasts **30 days after the device was last used** (renewed automatically as you use it), up to **180 days**. Then one passkey tap signs you back in.
+- **Password fallback:** every account keeps a password, used to set up a new device. Each password sign-in sends a Discord alert. After a password sign-in on a device with no passkey, the app offers **Trust this phone?** to add one.
+- **Local network:** `http://<pi-ip>:3070` still works with **password** sign-in (passkeys need the HTTPS hostname). Passwords travel unencrypted on your LAN in that mode.
+- **Settings page:** rename/remove passkeys, see signed-in devices, **Sign out other devices** (e.g. lost phone).
+
+### Accounts (`manage.py`)
+Run on the Pi over SSH (safe while the service runs):
+```bash
+cd ~/garage
+venv/bin/python manage.py list                                   # users, passkeys, sessions
+venv/bin/python manage.py add-user alex --display-name "Alex"    # prompts for a password
+venv/bin/python manage.py add-user alex --generate-password      # prints a random one
+venv/bin/python manage.py set-password alex
+venv/bin/python manage.py rename-user old new
+venv/bin/python manage.py set-display-name alex "Alex"
+venv/bin/python manage.py remove-passkey 3
+venv/bin/python manage.py revoke-sessions alex                   # or --all
+```
+On first start with an empty database, the `.env` `USERNAME`/`PASSWORD` account is created automatically (once).
+
+### Camera
+- Any USB (UVC) webcam with MJPEG output. Frames are passed through by `ffmpeg` without re-encoding (`sudo apt install ffmpeg v4l-utils`).
+- The stream runs only while someone is watching and stops ~10 s after the last viewer leaves; the page pauses it when the tab is hidden.
+- `GET /camera/stream` (MJPEG) and `GET /camera/snapshot` (JPEG) require a session and send `Cache-Control: private, no-store`.
+- Configure with `CAMERA_DEVICE`, `CAMERA_SIZE` (falls back to 640x480 if the size isn't offered as MJPEG), `CAMERA_FPS`.
+
+### Proxy trust
+Forwarding headers (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`, ...) are honored **only** from `TRUSTED_PROXY_IPS` (the machine running `cloudflared`). Anyone else on the LAN is identified by their socket address and treated as plain HTTP.
+
+### Local development (no Pi needed)
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest
+GARAGE_FAKE_DOOR=1 CAMERA_FAKE=1 RP_ID=localhost USERNAME=admin PASSWORD=admin .venv/bin/python main.py
+```
 
 ---
 
@@ -256,29 +302,26 @@ pip install -r requirements.txt
 ### 4. Configure Environment Variables
 
 ```bash
-# Create .env file
-nano ~/garage/.env
+cp .envtemplate ~/garage/.env && nano ~/garage/.env
 ```
 
-Add the following (replace with your values):
 ```bash
-# Web Application Security
-SECRET_KEY="your_secret_key_here"
+# Public HTTPS hostname used for passkeys (never an IP)
+RP_ID="garage.example.com"
+RP_ORIGIN="https://garage.example.com"
+
+# LAN IP of the machine running cloudflared
+TRUSTED_PROXY_IPS="10.0.0.160"
+
+# First account, created once on an empty database
 USERNAME="your_user_here"
 PASSWORD="your_password_here"
 
-# Discord Webhook Configuration
+# Discord Webhook Configuration (optional)
 DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
 ```
 
-**Generate Strong Credentials:**
-```bash
-# Generate new SECRET_KEY
-python3 -c "import secrets; print(secrets.token_hex(32))"
-
-# Generate strong password
-openssl rand -base64 32
-```
+`SECRET_KEY` is no longer used (sessions are stored server-side in `garage.db`).
 
 ---
 
@@ -286,29 +329,24 @@ openssl rand -base64 32
 
 ### Application Settings
 
-Edit `main.py` to customize:
+Most settings live in `.env` (see `.envtemplate`). Code-level constants:
 
 ```python
-# Port (line 642)
+# main.py — port
 uvicorn.run(app, host="0.0.0.0", port=3070)
 
-# GPIO Pins (lines 54-55)
-RELAY_PIN = 17    # Change if using different GPIO
-SENSOR_PIN = 27   # Change if using different GPIO
+# door.py — GPIO pins
+GpioDoor(relay_pin=17, sensor_pin=27)
 
-# Security Settings (lines 48-49)
-LOCKOUT_THRESHOLD = 5              # Failed login attempts before lockout
-LOCKOUT_DURATION = timedelta(minutes=15)  # Lockout duration
+# app.py — lockout and door monitoring
+LOCKOUT_THRESHOLD = 5
+LOCKOUT_DURATION = timedelta(minutes=15)
+ALERT_THRESHOLD = timedelta(minutes=15)       # first "left open" alert
+REPEAT_ALERT_INTERVAL = timedelta(minutes=30) # repeat alerts
 
-# Session Timeout (line 41)
-max_age=1800  # 30 minutes in seconds
-
-# Relay Pulse Duration (line 226)
-await asyncio.sleep(0.5)  # 500ms pulse for garage door
-
-# Door Monitoring (lines 54-55)
-ALERT_THRESHOLD = timedelta(minutes=15)       # First alert after 15 min
-REPEAT_ALERT_INTERVAL = timedelta(minutes=30) # Repeat every 30 min
+# sessions.py — trusted-device lifetime
+IDLE = timedelta(days=30)
+ABSOLUTE = timedelta(days=180)
 ```
 
 ### Discord Webhook Setup
@@ -428,30 +466,25 @@ Attempt 5:   15-minute lockout + Discord alert: "⛔ IP Locked Out"
 ### Session Security
 
 #### Session Management
-- **Storage**: Server-side encrypted cookies
-- **Timeout**: 30 minutes of inactivity
-- **SameSite**: Strict (CSRF protection)
-- **HTTPS Only**: Enable when using HTTPS/CloudFlare
+- **Storage**: server-side in SQLite (`garage.db`); the cookie holds only a random token (stored hashed)
+- **Lifetime**: 30 days after last use (sliding), 180 days maximum
+- **Cookie**: `HttpOnly`, `SameSite=Lax`, `Secure` when served over HTTPS
+- **Revocable**: per device from Settings, or `manage.py revoke-sessions`
 
 #### CSRF Protection
 - Unique token per session
-- Validated on all POST requests
-- Auto-regenerated on login
-- Discord alert on CSRF attack detection
+- Required on every state-changing POST (form field or `X-CSRF-Token` header)
+- Discord alert on CSRF failure
 
 ### Real IP Detection
 
-#### CloudFlare Support
-Automatically detects real client IP from:
-1. `CF-Connecting-IP` (CloudFlare header)
-2. `X-Forwarded-For` (proxy fallback)
-3. `X-Real-IP` (alternative proxy header)
-4. Direct connection IP (local network)
+Forwarding headers are trusted only from `TRUSTED_PROXY_IPS`. From a trusted proxy, the client IP comes from (in order):
+1. `CF-Connecting-IPv6`
+2. `CF-Connecting-IP`
+3. `X-Forwarded-For` (IPv4 preferred)
+4. `X-Real-IP`
 
-#### IPv4 Preference
-- Prefers IPv4 over IPv6 for cleaner logs
-- Extracts IPv4 from mixed header values
-- Handles IPv4-mapped IPv6 addresses
+Otherwise the TCP peer address is used. Rate limits and lockouts key on this IP.
 
 ### Discord Alerts
 
@@ -737,7 +770,7 @@ Security Notice:
 ├─────────────────────────────────┤
 │        [ Logout ]               │
 ├─────────────────────────────────┤
-│ 🔒 Session expires in 30 minutes│
+│ 🔒 Trusted on this device       │
 │ 🛡️ All actions logged/monitored │
 └─────────────────────────────────┘
 ```
@@ -762,16 +795,8 @@ Security Notice:
 
 ### Session Management
 
-#### Session Duration
-- **Active**: 30 minutes from last interaction
-- **Auto-logout**: After 30 minutes idle
-- **Persistent**: Survives page refresh (until timeout)
-
-#### Manual Logout
-Click "Logout" button to:
-- Clear session immediately
-- Prevent unauthorized access
-- Good practice on shared devices
+- Signed-in devices stay trusted for 30 days after their last use (max 180 days)
+- **Sign Out** ends this device's session; **Settings → Sign out other devices** ends the rest
 
 ---
 
@@ -825,6 +850,19 @@ Location: /login
 ```
 
 ---
+
+#### Passkey endpoints (JSON, HTTPS only)
+- `POST /webauthn/login/begin` → request options (30/min)
+- `POST /webauthn/login/finish` → verifies, sets session (10/min; failures count toward lockout)
+- `POST /webauthn/register/begin`, `POST /webauthn/register/finish` → add a passkey (session + `X-CSRF-Token`)
+
+#### Settings
+- `GET /settings`
+- `POST /settings/passkeys/{id}/rename`, `POST /settings/passkeys/{id}/delete`, `POST /settings/sessions/revoke-others` (form `csrf_token`)
+
+#### Camera
+- `GET /camera/stream` — `multipart/x-mixed-replace` MJPEG
+- `GET /camera/snapshot` — single JPEG (503 if the camera is unavailable)
 
 ### Control Endpoints
 
@@ -1328,24 +1366,34 @@ This project integrates several modern technologies and programming concepts:
 
 ```
 garage/
-├── main.py                    # Main application code
-├── requirements.txt           # Python dependencies
-├── .env                       # Environment variables (credentials)
-├── .gitignore                 # Git ignore file
-├── README.md                  # This file
-└── venv/                      # Python virtual environment (created)
-    ├── bin/
-    ├── lib/
-    └── ...
+├── main.py          # Entrypoint (systemd runs this)
+├── app.py           # FastAPI app factory: routes, rate limits, lockout, door monitor
+├── config.py        # Settings from .env
+├── netutil.py       # Real client IP / HTTPS detection (proxy trust)
+├── db.py            # SQLite schema
+├── accounts.py      # Users + password hashing
+├── sessions.py      # Server-side trusted-device sessions
+├── passkeys.py      # WebAuthn (py_webauthn)
+├── camera.py        # ffmpeg MJPEG hub
+├── door.py          # GPIO relay + sensor
+├── alerts.py        # Discord webhook
+├── templates.py     # HTML pages
+├── manage.py        # Admin CLI
+├── static/          # app.css, app.js
+├── tests/           # pytest suite
+├── garage.db        # created at runtime (do not commit)
+└── .env             # configuration (do not commit)
 ```
 
 ### Configuration Files
 
 #### `.env`
 ```bash
-SECRET_KEY="..."           # Session encryption key
-USERNAME="..."             # Login username
-PASSWORD="..."             # Login password
+RP_ID="..."                # Passkey hostname
+RP_ORIGIN="https://..."    # Passkey origin
+TRUSTED_PROXY_IPS="..."    # cloudflared host IP
+USERNAME="..."             # First account (bootstrap)
+PASSWORD="..."             # First account password (bootstrap)
 DISCORD_WEBHOOK_URL="..."  # Discord webhook for alerts
 ```
 
@@ -1358,6 +1406,7 @@ python-dotenv              # Environment variable loading
 httpx                      # HTTP client for Discord
 slowapi                    # Rate limiting
 rpi-lgpio                  # GPIO control (Pi 3/4/5 compatible)
+webauthn                   # Passkeys
 itsdangerous               # Session security
 python-multipart           # Form data parsing
 ```
