@@ -18,6 +18,7 @@ class Settings:
     camera_size: str = "1280x720"
     camera_fps: int = 10
     camera_quality: int = 8  # ffmpeg -q:v (2 best .. 31 smallest); 0 = pass camera JPEGs through
+    alert_photo_delay: float = 15.0  # seconds after a button press before the "activated" photo
 
 
 def resolve_path(path: str, base: str) -> str:
@@ -50,4 +51,5 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         camera_size=_get(env, "CAMERA_SIZE") or "1280x720",
         camera_fps=int(_get(env, "CAMERA_FPS") or 10),
         camera_quality=int(_get(env, "CAMERA_QUALITY") or 8),
+        alert_photo_delay=float(_get(env, "ALERT_PHOTO_DELAY") or 15),
     )

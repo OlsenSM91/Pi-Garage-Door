@@ -1,5 +1,6 @@
 """Discord webhook alerts."""
 import asyncio
+import json
 from datetime import datetime
 
 import httpx
@@ -18,7 +19,8 @@ class Alerter:
         self.webhook_url = webhook_url
         self._tasks: set[asyncio.Task] = set()
 
-    async def send(self, message: str) -> None:
+    async def send(self, message: str, photo: bytes | None = None) -> None:
+        """Post to Discord; a JPEG `photo` is attached as garage.jpg and shown inline."""
         if not self.webhook_url:
             return
         content = (
@@ -26,10 +28,16 @@ class Alerter:
             f"*Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}*"
         )
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                await client.post(
-                    self.webhook_url, json={"content": content, "allowed_mentions": {"parse": []}}
-                )
+            payload = {"content": content, "allowed_mentions": {"parse": []}}
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                if photo:
+                    await client.post(
+                        self.webhook_url,
+                        data={"payload_json": json.dumps(payload)},
+                        files={"files[0]": ("garage.jpg", photo, "image/jpeg")},
+                    )
+                else:
+                    await client.post(self.webhook_url, json=payload)
         except Exception as e:  # never let alerting break a request
             print(f"Failed to send Discord alert: {e}")
 

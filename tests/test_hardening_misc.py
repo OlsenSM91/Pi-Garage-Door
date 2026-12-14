@@ -36,7 +36,7 @@ async def test_alerter_disables_mentions(monkeypatch):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, json):
+        async def post(self, url, json=None, **kw):
             sent.update(json)
 
     monkeypatch.setattr("alerts.httpx.AsyncClient", FakeClient)
