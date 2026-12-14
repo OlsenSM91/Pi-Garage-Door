@@ -23,3 +23,12 @@ def settings(tmp_path) -> Settings:
         bootstrap_password="wifepass",
         db_path=str(tmp_path / "garage.db"),
     )
+
+
+@pytest.fixture
+def conn(settings):
+    import db
+
+    c = db.connect(settings.db_path)
+    yield c
+    c.close()
