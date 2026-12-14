@@ -77,8 +77,8 @@ def make_release(layout, name, lock=RUNTIME_FREEZE):
     d = layout.releases / name
     (d / "venv" / "bin").mkdir(parents=True)
     (d / "venv" / "bin" / "python").write_text("")
-    (d / "requirements.txt").write_text("fastapi>=0.136,<1\n")
-    (d / "requirements-dev.txt").write_text("-r requirements.txt\n")
+    (d / "requirements.txt").write_text("fastapi>=0.136,<1\nstarlette>=1.0,<2\nwebauthn>=3.0.1,<4\n")
+    (d / "requirements-dev.txt").write_text("-r requirements.txt\npytest>=8,<10\n")
     (d / "app.py").write_text("")
     (d / "requirements.lock").write_text(lock)
     return d
@@ -179,7 +179,7 @@ def test_activate_failure_without_restart_success(layout):
     a = make_release(layout, "20261201-000000")
     b = make_release(layout, "20261202-000000")
     point_current(layout, a)
-    assert activate(layout, b, FakeRunner(health=[False, True])) is False
+    assert activate(layout, b, FakeRunner(health=[False, True])) == "rolled_back"
     assert current_target(layout) == a.resolve()
 
 
@@ -218,5 +218,38 @@ def test_release_lock_prevents_concurrent_runs(layout, src):
     with open(layout.lockfile, "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         r = FakeRunner()
-        assert release.main(["--from", str(src)], runner=r, layout=layout) == 0
+        assert release.main(["--from", str(src), "--upgrade-deps"], runner=r, layout=layout) == 0
     assert r.cmds == [] and not layout.releases.exists()
+
+
+def test_notified_state_is_root_owned_location(layout):
+    # /var/lib/garage is writable by the internet-facing app user; root must not write there
+    assert layout.notified.parent == layout.root
+
+
+def test_deploy_with_changed_requirements_skips_lock_constraints(layout, src):
+    old = make_release(layout, "20261201-000000")
+    (old / "requirements.txt").write_text("fastapi>=0.120,<1\n")
+    point_current(layout, old)
+    r = FakeRunner()
+    assert release.main(["--from", str(src)], runner=r, layout=layout) == 0
+    assert "-c" not in r.pip_installs()[0]
+
+
+def test_failed_rollback_reports_app_down(layout, src):
+    old = make_release(layout, "20261201-000000")
+    point_current(layout, old)
+    r = FakeRunner(health=[False, False])
+    assert release.main(["--from", str(src)], runner=r, layout=layout) != 0
+    assert len(r.posts) == 1 and "DOWN" in r.posts[0]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fcntl is POSIX-only; runs on the Pi")
+def test_deploy_blocked_by_lock_fails(layout, src):
+    import fcntl
+
+    layout.root.mkdir(parents=True)
+    with open(layout.lockfile, "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert release.main(["--from", str(src)], runner=FakeRunner(), layout=layout) == 1
+        assert release.main(["--from", str(src), "--upgrade-deps"], runner=FakeRunner(), layout=layout) == 0

@@ -44,7 +44,8 @@ fi
 log "database"
 if [ ! -e /var/lib/garage/garage.db ] && [ -f "$OLD_APP/garage.db" ]; then
         # SQLite online backup: consistent even while the old service is still running.
-        /usr/bin/python3 - "$OLD_APP/garage.db" /var/lib/garage/garage.db <<'PY'
+        rm -f /var/lib/garage/garage.db.tmp
+        /usr/bin/python3 - "$OLD_APP/garage.db" /var/lib/garage/garage.db.tmp <<'PY'
 import sqlite3, sys
 src = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
 dst = sqlite3.connect(sys.argv[2])
@@ -52,8 +53,9 @@ src.backup(dst)
 dst.close()
 src.close()
 PY
-        chown "$APP_USER":"$APP_USER" /var/lib/garage/garage.db
-        chmod 0600 /var/lib/garage/garage.db
+        chown "$APP_USER":"$APP_USER" /var/lib/garage/garage.db.tmp
+        chmod 0600 /var/lib/garage/garage.db.tmp
+        mv /var/lib/garage/garage.db.tmp /var/lib/garage/garage.db  # only a complete copy gets the real name
         log "  copied $OLD_APP/garage.db"
 else
         log "  /var/lib/garage/garage.db exists (or nothing to migrate), left as is"
@@ -61,7 +63,7 @@ fi
 
 log "packages"
 apt-get update -q
-apt-get install -y -q unattended-upgrades nftables
+apt-get install -y -q unattended-upgrades nftables python3-venv
 
 log "unattended-upgrades config"
 install -o root -g root -m 0644 "$FILES/52garage-unattended" /etc/apt/apt.conf.d/52garage-unattended
@@ -78,8 +80,8 @@ install -o root -g root -m 0644 "$FILES/apt-daily-upgrade.timer.d/10-garage.conf
 install -o root -g root -m 0644 "$FILES/apt-daily-upgrade.service.d/10-garage-notify.conf" \
         /etc/systemd/system/apt-daily-upgrade.service.d/10-garage-notify.conf
 
-log "firewall file (not applied; use garage-firewall-try)"
-install -o root -g root -m 0644 "$FILES/nftables.conf" /etc/nftables.conf
+log "firewall rules staged (not loaded at boot until confirmed via garage-firewall-try)"
+install -o root -g root -m 0644 "$FILES/nftables.conf" /etc/garage/nftables.conf
 install -o root -g root -m 0755 "$FILES/firewall-try.sh" /usr/local/sbin/garage-firewall-try
 
 log "admin wrapper"

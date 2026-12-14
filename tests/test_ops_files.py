@@ -140,3 +140,16 @@ def test_os_updates_ignores_stale_log(tmp_path):
     notify.main(["os-updates", "--log", str(log), "--reboot-file", str(tmp_path / "rr"), "--env", str(env)],
                 post=lambda url, msg, **kw: calls.append(msg))
     assert calls == []
+
+
+def test_firewall_is_staged_not_boot_loaded():
+    install = read("ops/install.sh")
+    assert "/etc/nftables.conf" not in install and "/etc/garage/nftables.conf" in install
+    fw = read("ops/files/firewall-try.sh")
+    assert "nft -f /etc/garage/nftables.conf" in fw
+    assert "confirm" in fw and "systemctl enable --now nftables" in fw
+
+
+def test_install_db_copy_is_atomic_and_venv_installed():
+    install = read("ops/install.sh")
+    assert "garage.db.tmp" in install and "python3-venv" in install

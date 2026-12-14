@@ -65,7 +65,8 @@ class Layout:
 
     @property
     def notified(self):
-        return self.state / "pydeps-notified.json"
+        # root-only location: /var/lib/garage is writable by the internet-facing app user
+        return self.root / "pydeps-notified.json"
 
 
 class SystemRunner:
@@ -238,17 +239,20 @@ def _point_current(layout, target):
 
 
 def activate(layout, release, runner):
-    """Swap current -> release, restart, health-check; on failure restore the previous target."""
+    """Swap current -> release, restart, health-check; on failure restore the previous target.
+
+    Returns "ok", "rolled_back" (previous release healthy again), "down" (rollback also
+    unhealthy) or "no_previous" (nothing to roll back to)."""
     previous = _current_target(layout)
     _point_current(layout, release)
     runner.restart()
     if runner.healthy(60):
-        return True
-    if previous is not None:
-        _point_current(layout, previous)
-        runner.restart()
-        runner.healthy(60)
-    return False
+        return "ok"
+    if previous is None:
+        return "no_previous"
+    _point_current(layout, previous)
+    runner.restart()
+    return "rolled_back" if runner.healthy(60) else "down"
 
 
 def prune(layout, keep=3):
@@ -331,14 +335,18 @@ def main(argv=None, runner=None, layout=None):
     lock = _acquire_lock(layout.lockfile)
     if lock is None:
         print("another release is running; exiting")
-        return 0
+        return 0 if args.upgrade_deps else 1  # a deploy that didn't happen must not look successful
     try:
         what = "Python update" if args.upgrade_deps else "Deploy"
         sha = (_read(src / ".git-sha") or "").strip() or "local"
         cur = _current_target(layout)
         cur_lock = (cur / "requirements.lock") if cur else None
+        constraints = cur_lock
+        if cur is not None and any(_read(cur / f) != _read(src / f)
+                                   for f in ("requirements.txt", "requirements-dev.txt")):
+            constraints = None  # requirement limits changed: the old pins may no longer satisfy them
         try:
-            rel = build_release(layout, src, runner, upgrade=args.upgrade_deps, constraints=cur_lock)
+            rel = build_release(layout, src, runner, upgrade=args.upgrade_deps, constraints=constraints)
         except ReleaseError as e:
             runner.post(f"⚠️ {what} failed at {e.stage}: {e.detail[:200]}")
             return 1
@@ -361,12 +369,17 @@ def main(argv=None, runner=None, layout=None):
                 return 1
             tests = "passed"
 
-        if not activate(layout, rel, runner):
-            if cur is None:
-                runner.post(f"❌ {what} {sha}: app didn't come up and there is no previous release to roll back to")
-                return 2
+        outcome = activate(layout, rel, runner)
+        label = "Python update" if args.upgrade_deps else f"Deploy {sha}"
+        if outcome == "no_previous":
+            runner.post(f"❌ {what} {sha}: app didn't come up and there is no previous release to roll back to")
+            return 2
+        if outcome == "down":
             shutil.rmtree(rel, ignore_errors=True)
-            label = "Python update" if args.upgrade_deps else f"Deploy {sha}"
+            runner.post(f"🚨 {label} failed and the rollback ALSO failed: garage app is DOWN (check the Pi)")
+            return 2
+        if outcome == "rolled_back":
+            shutil.rmtree(rel, ignore_errors=True)
             runner.post(f"❌ {label} rolled back: app didn't come up")
             return 1
 
