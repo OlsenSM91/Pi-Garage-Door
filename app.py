@@ -100,6 +100,9 @@ def html(content: str, status_code: int = 200) -> HTMLResponse:
     return HTMLResponse(content, status_code=status_code, headers=NO_STORE_HTML)
 
 
+HACKER_HANDLES = {"zerocool", "acidburn", "crashoverride"}  # Hackers (1995) easter egg
+
+
 def check_csrf(session: Session, token: str | None) -> bool:
     return bool(token) and hmac.compare_digest(session.csrf_token.encode(), token.encode())
 
@@ -115,7 +118,7 @@ async def monitor_door(app: FastAPI) -> None:
             now = datetime.now()
             if door.is_open():
                 if open_since is None:
-                    open_since = now
+                    open_since = app.state.open_since = now
                     continue
                 minutes = int((now - open_since).total_seconds() / 60)
                 if last_alert is None and now - open_since >= ALERT_THRESHOLD:
@@ -141,7 +144,7 @@ async def monitor_door(app: FastAPI) -> None:
                         f"Closed at: `{now.strftime('%H:%M:%S')}`",
                         camera,
                     )
-                open_since = None
+                open_since = app.state.open_since = None
                 last_alert = None
         except Exception as e:  # keep monitoring no matter what
             print(f"Error in door monitoring: {e}")
@@ -172,6 +175,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
     app.state.conn = conn
     app.state.door = door
     app.state.camera = camera
+    app.state.open_since = None  # set by monitor_door when it first sees the door open
     app.state.alerter = alerter
     app.state.clock = clock
     app.state.lockout = lockout = Lockout(clock)
@@ -217,10 +221,12 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
                     f"Attempts: {count}/{LOCKOUT_THRESHOLD}\nNext failure = lockout"
                 )
             remaining = max(LOCKOUT_THRESHOLD - count, 0)
+            handle = username.strip().lower()
+            lead = f"Nice try, {handle}." if handle in HACKER_HANDLES else "Invalid username or password."
             return html(
                 templates.login_page(
                     settings.rp_id,
-                    f"Invalid username or password. {remaining} attempts remaining before 15-minute lockout.",
+                    f"{lead} {remaining} attempts remaining before 15-minute lockout.",
                     username,
                 ),
                 status_code=401,
@@ -495,9 +501,12 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
     async def status(request: Request):
         require_session(request)
         is_open = door.is_open()
+        since = app.state.open_since
+        open_minutes = int((datetime.now() - since).total_seconds() // 60) if is_open and since else None
         return JSONResponse(
             {
                 "is_open": is_open,
+                "open_minutes": open_minutes,
                 "status": "open" if is_open else "closed",
                 "camera_running": bool(camera is not None and camera.running),
             },
