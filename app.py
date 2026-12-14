@@ -91,8 +91,16 @@ def issue_session(request: Request, response, user: User, method: str) -> Sessio
     return session
 
 
+NO_STORE_HTML = {"Cache-Control": "private, no-store"}
+
+
+def html(content: str, status_code: int = 200) -> HTMLResponse:
+    """HTML pages embed CSRF tokens: never cache them."""
+    return HTMLResponse(content, status_code=status_code, headers=NO_STORE_HTML)
+
+
 def check_csrf(session: Session, token: str | None) -> bool:
-    return bool(token) and hmac.compare_digest(session.csrf_token, token)
+    return bool(token) and hmac.compare_digest(session.csrf_token.encode(), token.encode())
 
 
 async def monitor_door(app: FastAPI) -> None:
@@ -180,7 +188,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
     async def login_page(request: Request):
         if current_session(request):
             return RedirectResponse("/", status_code=303)
-        return HTMLResponse(templates.login_page(settings.rp_id))
+        return html(templates.login_page(settings.rp_id))
 
     @app.post("/login")
     @limiter.limit("5/minute")
@@ -191,7 +199,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
                 f"⛔ **IP Locked Out**\nIP: `{ip}`\nReason: Too many failed sign-in attempts\n"
                 f"Lockout expires in 15 minutes"
             )
-            return HTMLResponse(
+            return html(
                 templates.login_page(settings.rp_id, "Too many failed attempts. Try again in 15 minutes.", username),
                 status_code=429,
             )
@@ -204,7 +212,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
                     f"Attempts: {count}/{LOCKOUT_THRESHOLD}\nNext failure = lockout"
                 )
             remaining = max(LOCKOUT_THRESHOLD - count, 0)
-            return HTMLResponse(
+            return html(
                 templates.login_page(
                     settings.rp_id,
                     f"Invalid username or password. {remaining} attempts remaining before 15-minute lockout.",
@@ -330,13 +338,24 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
         return response
 
     @app.get("/logout")
-    async def logout(request: Request):
+    async def logout_get():
+        # Signing out changes state, so it is POST-only (with CSRF). Old links land on the app.
+        return RedirectResponse(url="/", status_code=303)
+
+    @app.post("/logout")
+    async def logout(request: Request, csrf_token: str = Form("")):
         session = current_session(request)
-        if session:
+        if session is not None:
+            if not check_csrf(session, csrf_token):
+                raise HTTPException(status_code=403, detail="Invalid security token")
             revoke(conn, session.id)
         response = RedirectResponse(url="/login", status_code=303)
         clear_cookie(response)
         return response
+
+    @app.get("/healthz")
+    async def healthz():
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
 
     @app.get("/", response_class=HTMLResponse)
     async def control(request: Request):
@@ -348,7 +367,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
             and is_https(request, trusted)
             and not passkeys.credential_ids(conn, session.user.id)
         )
-        return HTMLResponse(templates.control_page(
+        return html(templates.control_page(
             session.csrf_token, session.user.display_name, show_enroll, settings.rp_id
         ))
 
@@ -367,7 +386,7 @@ def create_app(settings: Settings, door, camera, alerter, clock: Callable[[], da
         session = current_session(request)
         if session is None:
             return RedirectResponse(url="/login", status_code=303)
-        return HTMLResponse(templates.settings_page(
+        return html(templates.settings_page(
             session.csrf_token,
             session.user.display_name,
             passkeys.list_credentials(conn, session.user.id),

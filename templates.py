@@ -74,7 +74,7 @@ def login_page(rp_id: str, error: str | None = None, username: str = "") -> str:
     return _page("Garage Control", "page-login", body, data)
 
 
-def _topbar(display_name: str) -> str:
+def _topbar(display_name: str, csrf_token: str) -> str:
     return f"""<header class="topbar">
   <div class="topbar-left">
     <div class="logo-wrap">{LOGO_SVG.format(s=20)}</div>
@@ -82,7 +82,10 @@ def _topbar(display_name: str) -> str:
   </div>
   <div class="topbar-right">
     <a href="/settings" class="btn-chip" aria-label="Settings">Settings</a>
-    <a href="/logout" class="btn-chip danger">Sign Out</a>
+    <form action="/logout" method="post" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
+      <button type="submit" class="btn-chip danger">Sign Out</button>
+    </form>
   </div>
 </header>"""
 
@@ -102,7 +105,7 @@ ENROLL_BANNER = """<div class="banner" id="enrollBanner">
 
 def control_page(csrf_token: str, display_name: str, show_enroll: bool = False, rp_id: str = "") -> str:
     banner = ENROLL_BANNER if show_enroll else ""
-    body = f"""{_topbar(display_name)}
+    body = f"""{_topbar(display_name, csrf_token)}
 <main>
   <div class="stack">
     {banner}
@@ -194,7 +197,7 @@ def settings_page(
   <button class="btn btn-secondary" type="submit">Sign out other devices</button>
 </form>""" if others else "")
 
-    body = f"""{_topbar(display_name)}
+    body = f"""{_topbar(display_name, csrf_token)}
 <main>
   <div class="stack">
     <a href="/" class="btn-chip" style="align-self:flex-start">&larr; Back</a>

@@ -83,8 +83,8 @@ def test_lockout_is_per_real_client_ip(client):
     assert ok.status_code == 303
 
 
-def test_logout_revokes_session(authed_client):
-    authed_client.get("/logout")
+def test_logout_revokes_session(authed_client, csrf):
+    authed_client.post("/logout", data={"csrf_token": csrf})
     assert authed_client.get("/status").status_code == 401
 
 

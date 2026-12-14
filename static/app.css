@@ -239,3 +239,4 @@ main {
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 0.9s linear infinite; }
 footer { text-align: center; padding: 12px 20px 24px; font-size: 12px; color: #3B526B; position: relative; z-index: 1; }
+.inline-form { display: inline; margin: 0; }

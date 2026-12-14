@@ -126,7 +126,10 @@ def verify_authentication(
     row = conn.execute("SELECT * FROM credentials WHERE credential_id = ?", (raw_id,)).fetchone()
     if row is None:
         raise PasskeyError("This passkey is no longer registered. Sign in with your password and add it again.")
-    handle = (credential.get("response") or {}).get("userHandle")
+    response = credential.get("response")
+    if not isinstance(response, dict):
+        raise PasskeyError("Malformed passkey response")
+    handle = response.get("userHandle")
     if handle:
         try:
             if base64url_to_bytes(handle) != str(row["user_id"]).encode():

@@ -63,7 +63,8 @@ def test_challenge_single_use(authed_client, csrf, anon, soft):
     lo = anon.post("/webauthn/login/begin").json()
     body = soft.get(lo)
     assert anon.post("/webauthn/login/finish", json=body).status_code == 200
-    anon.get("/logout")
+    from conftest import csrf_of
+    anon.post("/logout", data={"csrf_token": csrf_of(anon)})
     assert anon.post("/webauthn/login/finish", json=body).status_code == 401
 
 
